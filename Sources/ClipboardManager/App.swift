@@ -62,6 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var watcher: PasteboardWatcher!
     private var statusItem: NSStatusItem!
     private var panel: ClipPanel!
+    private var hosting: NSView!
     private var hotKey: HotKey?
     private var keyMonitor: Any?
     private var pruneTimer: Timer?
@@ -78,16 +79,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if let button = statusItem.button {
             button.image = NSImage(systemSymbolName: "list.clipboard", accessibilityDescription: "Clipboard history")
             button.target = self
-            button.action = #selector(togglePanel)
+            button.action = #selector(statusItemClicked)
         }
 
         let root = PanelView()
             .environmentObject(controller)
             .environmentObject(store)
             .environmentObject(settings)
-        let hosting = NSHostingView(rootView: root)
+        hosting = NSHostingView(rootView: root)
         hosting.frame = NSRect(x: 0, y: 0, width: Theme.panelWidth, height: Theme.panelHeight)
-        panel = ClipPanel(contentView: hosting)
+        hosting.autoresizingMask = [.width, .height]
+        hosting.wantsLayer = true
+        let container = NSView(frame: hosting.frame)
+        container.wantsLayer = true
+        container.addSubview(hosting)
+        panel = ClipPanel(contentView: container)
         panel.delegate = self
 
         controller.hidePanel = { [weak self] in self?.hidePanel() }
@@ -101,35 +107,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
 
         if CommandLine.arguments.contains("--open") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showPanel() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showPanel(atMouse: CommandLine.arguments.contains("--at-mouse")) }
         }
     }
 
     private func registerHotKey() {
         hotKey = nil
         hotKey = HotKey(combo: settings.hotKey) { [weak self] in
-            MainActor.assumeIsolated { self?.togglePanel() }
+            MainActor.assumeIsolated { self?.togglePanel(atMouse: true) }
         }
     }
 
-    @objc private func togglePanel() {
-        panel.isVisible ? hidePanel() : showPanel()
+    @objc private func statusItemClicked() { togglePanel(atMouse: false) }
+
+    private func togglePanel(atMouse: Bool) {
+        panel.isVisible ? hidePanel() : showPanel(atMouse: atMouse)
     }
 
-    private func showPanel() {
-        guard let button = statusItem.button else { return }
-        let screen = button.window?.screen ?? NSScreen.main
-        let visible = screen?.visibleFrame ?? .zero
-        var anchor = button.window.map { $0.convertToScreen(button.convert(button.bounds, to: nil)) } ?? .zero
+    /// Top-left corner for the panel: under the menu bar icon, or at the mouse pointer for the shortcut.
+    private func panelOrigin(atMouse: Bool) -> NSPoint {
+        let w = Theme.panelWidth, h = Theme.panelHeight
+        if atMouse {
+            let mouse = NSEvent.mouseLocation
+            let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+            let visible = screen?.visibleFrame ?? .zero
+            let x = min(max(mouse.x - 12, visible.minX + 8), visible.maxX - w - 8)
+            // Open below the pointer; near the bottom of the screen, move up so it fits.
+            let top = min(max(mouse.y + 6, visible.minY + h + 8), visible.maxY - 4)
+            return NSPoint(x: x, y: top)
+        }
+        let button = statusItem.button
+        let visible = (button?.window?.screen ?? NSScreen.main)?.visibleFrame ?? .zero
+        var anchor = button.flatMap { b in b.window.map { $0.convertToScreen(b.convert(b.bounds, to: nil)) } } ?? .zero
         // Right after launch, or when the icon is hidden behind the notch, the button may not be in the menu bar yet.
         if anchor.width == 0 || anchor.minY < visible.maxY - 4 {
-            anchor = NSRect(x: visible.maxX - Theme.panelWidth / 2 - 8, y: visible.maxY, width: 0, height: 0)
+            anchor = NSRect(x: visible.maxX - w / 2 - 8, y: visible.maxY, width: 0, height: 0)
         }
-        let x = min(max(anchor.midX - Theme.panelWidth / 2, visible.minX + 8), visible.maxX - Theme.panelWidth - 8)
-        panel.setFrameTopLeftPoint(NSPoint(x: x, y: anchor.minY - 6))
+        let x = min(max(anchor.midX - w / 2, visible.minX + 8), visible.maxX - w - 8)
+        return NSPoint(x: x, y: anchor.minY - 6)
+    }
+
+    private func showPanel(atMouse: Bool = false) {
+        panel.setFrameTopLeftPoint(panelOrigin(atMouse: atMouse))
         controller.prepareForOpen()
+        Unfold.prepare(hosting, in: panel)
         panel.makeKeyAndOrderFront(nil)
-        button.highlight(true)
+        if !atMouse { statusItem.button?.highlight(true) }
+        // Let SwiftUI draw the fresh state first, then unfold a picture of it.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.panel.isVisible else { return }
+            Unfold.play(self.hosting, in: self.panel)
+        }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.panel.isKeyWindow else { return event }
             if self.controller.handleKey(event) { return nil }
@@ -158,6 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func hidePanel() {
         guard panel.isVisible else { return }
+        Unfold.cancel(hosting, in: panel)
         panel.orderOut(nil)
         statusItem.button?.highlight(false)
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }

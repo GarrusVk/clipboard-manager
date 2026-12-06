@@ -35,7 +35,7 @@ To paste straight into the app you were using when you press ⏎, allow Clipboar
 
 | Key | Action |
 | --- | --- |
-| ⇧⌘V | Open or close the history |
+| ⇧⌘V | Open or close the history at the mouse pointer |
 | ↑ ↓ | Move the selection |
 | ⏎ | Paste |
 | ⌥⏎ | Paste as plain text |
