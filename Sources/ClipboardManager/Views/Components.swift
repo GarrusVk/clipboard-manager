@@ -75,23 +75,6 @@ struct Chip: View {
     }
 }
 
-/// Small squares, one per day, brighter on busier days. Today is last.
-struct DayMeter: View {
-    let counts: [Int]
-    var body: some View {
-        let peak = max(counts.max() ?? 0, 1)
-        HStack(spacing: 3) {
-            ForEach(Array(counts.enumerated()), id: \.offset) { index, count in
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(index == counts.count - 1 && count > 0
-                          ? AnyShapeStyle(Theme.accent)
-                          : count == 0 ? AnyShapeStyle(Theme.meterOff) : AnyShapeStyle(Theme.textSecondary.opacity(0.25 + 0.55 * Double(count) / Double(peak))))
-                    .frame(width: 8, height: 8)
-            }
-        }
-    }
-}
-
 /// The empty-state clipboard, drawn in squares. "A" squares use the accent.
 struct PixelClipboard: View {
     private let bitmap = [

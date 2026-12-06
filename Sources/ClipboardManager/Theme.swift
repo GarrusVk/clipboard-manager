@@ -36,7 +36,6 @@ enum Theme {
     static let accentSoft = adaptive(0x3D8BFF, 0.18, light: 0x1F6FEB, 0.12)
     static let danger = adaptive(0xFF5A5F, light: 0xE5484D)
     static let dangerSoft = adaptive(0xFF5A5F, 0.16, light: 0xE5484D, 0.12)
-    static let meterOff = adaptive(0xFFFFFF, 0.1, light: 0x000000, 0.08)
 
     static let panelWidth: CGFloat = 392
     static let panelHeight: CGFloat = 580

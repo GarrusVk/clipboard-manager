@@ -206,12 +206,7 @@ struct ListScreen: View {
     }
 
     private var footer: some View {
-        let days = settings.retentionDays
-        return HStack(spacing: 10) {
-            DayMeter(counts: History.dailyCounts(store.items, days: days))
-            Text("\(days) \(days == 1 ? "day" : "days") · \(store.items.count) items")
-                .font(Theme.label(11))
-                .foregroundStyle(Theme.textTertiary)
+        HStack(spacing: 10) {
             Spacer()
             Button { c.screen = .settings } label: {
                 Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(Theme.textTertiary)
