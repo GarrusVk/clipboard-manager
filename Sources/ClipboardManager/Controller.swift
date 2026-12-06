@@ -30,6 +30,8 @@ final class Controller: ObservableObject {
     @Published var renameText = ""
     @Published var selectedID: UUID?
     @Published var hoveredID: UUID?
+    /// Set when the keyboard moves the selection, so the list scrolls to it. Hovering doesn't scroll.
+    @Published var scrollTarget: UUID?
     @Published var screen: Screen = .list
     @Published var toastTitle: String?
     @Published var recordingShortcut = false
@@ -87,6 +89,8 @@ final class Controller: ObservableObject {
         guard !items.isEmpty else { return }
         let current = items.firstIndex { $0.id == selectedID } ?? -1
         selectedID = items[max(0, min(items.count - 1, current + delta))].id
+        hoveredID = nil
+        scrollTarget = selectedID
     }
 
     func paste(_ item: ClipItem, plainText: Bool = false) {

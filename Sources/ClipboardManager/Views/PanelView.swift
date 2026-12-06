@@ -158,7 +158,7 @@ struct ListScreen: View {
                 ScrollViewReader { proxy in
                     ScrollView { content }
                         .scrollIndicators(.never)
-                        .onChange(of: c.selectedID) { _, id in
+                        .onChange(of: c.scrollTarget) { _, id in
                             if let id { withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id) } }
                         }
                 }

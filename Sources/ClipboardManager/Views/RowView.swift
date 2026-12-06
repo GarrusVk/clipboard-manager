@@ -61,7 +61,13 @@ struct RowView: View {
         .background(selected || hovered ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
         .onHover { inside in
-            if inside { c.hoveredID = item.id } else if c.hoveredID == item.id { c.hoveredID = nil }
+            // The row under the pointer is the selection, so space, ⏎ and shortcuts act on what you're pointing at.
+            if inside {
+                c.hoveredID = item.id
+                if c.renamingID == nil { c.selectedID = item.id }
+            } else if c.hoveredID == item.id {
+                c.hoveredID = nil
+            }
         }
         .onTapGesture { if !renaming { c.paste(item) } }
         .contextMenu {
