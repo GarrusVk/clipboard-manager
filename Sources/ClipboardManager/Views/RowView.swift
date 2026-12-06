@@ -65,6 +65,8 @@ struct RowView: View {
         }
         .onTapGesture { if !renaming { c.paste(item) } }
         .contextMenu {
+            Button("Open") { c.openDetail(item) }
+            Divider()
             Button("Paste") { c.paste(item) }
             Button("Paste as plain text") { c.paste(item, plainText: true) }
             Button("Copy") {

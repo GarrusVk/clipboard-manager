@@ -5,7 +5,7 @@ import SwiftUI
 /// UI state for the dropdown and the actions behind every key and click.
 @MainActor
 final class Controller: ObservableObject {
-    enum Screen { case list, settings }
+    enum Screen { case list, settings, detail }
     enum Tab { case history, favorites }
 
     let store: ClipStore
@@ -24,6 +24,9 @@ final class Controller: ObservableObject {
     @Published var tab: Tab = .history { didSet { selectFirst() } }
     /// The item whose title is being edited, and the text typed so far.
     @Published var renamingID: UUID?
+    /// The item shown on the detail screen.
+    @Published var openedID: UUID?
+    var openedItem: ClipItem? { openedID.flatMap { store.item($0) } }
     @Published var renameText = ""
     @Published var selectedID: UUID?
     @Published var hoveredID: UUID?
@@ -141,6 +144,18 @@ final class Controller: ObservableObject {
 
     func cancelRename() { renamingID = nil }
 
+    func openDetail(_ item: ClipItem) {
+        selectedID = item.id
+        hoveredID = nil
+        openedID = item.id
+        screen = .detail
+    }
+
+    func closeDetail() {
+        screen = .list
+        openedID = nil
+    }
+
     func clearHistory() {
         toastTask?.cancel()
         toastTitle = nil
@@ -174,10 +189,17 @@ final class Controller: ObservableObject {
         }
 
         if event.keyCode == 53 { // esc
-            if screen == .settings { screen = .list } else if !query.isEmpty { query = "" } else { hidePanel() }
+            if screen == .detail { closeDetail() } else if screen == .settings { screen = .list } else if !query.isEmpty { query = "" } else { hidePanel() }
             return true
         }
         if cmd && event.keyCode == 43 { screen = screen == .list ? .settings : .list; return true } // ⌘,
+        if screen == .detail, let item = openedItem {
+            switch event.keyCode {
+            case 36, 76: paste(item, plainText: option); return true
+            case 49: closeDetail(); return true // space
+            default: return false
+            }
+        }
         guard screen == .list else { return false }
 
         switch event.keyCode {
@@ -191,6 +213,9 @@ final class Controller: ObservableObject {
             return true
         case 35 where cmd: // ⌘P
             if let item = selectedItem { togglePin(item) }
+            return true
+        case 49 where query.isEmpty, 16 where cmd: // space with an empty search, or ⌘Y, like Quick Look
+            if let item = selectedItem { openDetail(item) }
             return true
         case 15 where cmd: // ⌘R
             if let item = selectedItem { startRename(item) }

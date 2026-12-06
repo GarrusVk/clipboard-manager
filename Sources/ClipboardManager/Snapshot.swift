@@ -40,6 +40,8 @@ enum Snapshot {
         shot("hover-dark", store: full) { c in c.hoveredID = c.visibleItems[2].id }
         shot("empty-dark", store: empty)
         shot("settings-dark", store: full) { $0.screen = .settings }
+        shot("detail-text-dark", store: full) { c in c.openDetail(c.visibleItems.first { $0.kind == .code } ?? c.visibleItems[1]) }
+        shot("detail-color-light", store: full, dark: false) { c in if let i = c.visibleItems.first(where: { $0.kind == .color }) { c.openDetail(i) } }
         shot("toast-dark", store: full) { c in c.delete(c.visibleItems[3]) }
     }
 

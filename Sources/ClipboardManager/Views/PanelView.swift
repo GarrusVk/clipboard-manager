@@ -11,6 +11,8 @@ struct PanelView: View {
             switch c.screen {
             case .list: ListScreen()
             case .settings: SettingsScreen()
+            case .detail:
+                if let item = c.openedItem { DetailScreen(item: item) } else { ListScreen() }
             }
         }
         .frame(width: Theme.panelWidth, height: Theme.panelHeight)

@@ -45,6 +45,7 @@ To paste straight into the app you were using when you press ⏎, allow Clipboar
 | ⌘P | Pin or unpin |
 | ⌘D | Add to or remove from Favorites |
 | ⌘R | Rename the selected item |
+| Space | Open the selected item to see all of it (when the search is empty) |
 | ⇥ | Switch between History and Favorites |
 | ⌫ | Delete the selected item (when the search is empty) |
 | ⌘Z | Undo the last delete |
