@@ -73,7 +73,8 @@ struct DetailScreen: View {
     // MARK: Kinds
 
     private var colorDetail: some View {
-        let hex = (item.text ?? "").uppercased()
+        let raw = (item.text ?? "").uppercased()
+        let hex = raw.hasPrefix("#") ? raw : "#" + raw
         let ns = colorFromHex(hex).map { NSColor($0).usingColorSpace(.sRGB) } ?? nil
         return VStack(spacing: 16) {
             RoundedRectangle(cornerRadius: 16, style: .continuous)

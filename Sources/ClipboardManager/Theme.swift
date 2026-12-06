@@ -47,8 +47,7 @@ enum Theme {
 /// Parses "#RGB", "#RRGGBB" or "#RRGGBBAA".
 func colorFromHex(_ s: String) -> Color? {
     var hex = s.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard hex.hasPrefix("#") else { return nil }
-    hex.removeFirst()
+    if hex.hasPrefix("#") { hex.removeFirst() }
     if hex.count == 3 { hex = hex.map { "\($0)\($0)" }.joined() }
     guard hex.count == 6 || hex.count == 8, let value = UInt64(hex, radix: 16) else { return nil }
     let rgb = hex.count == 8 ? UInt32(value >> 8) : UInt32(value)

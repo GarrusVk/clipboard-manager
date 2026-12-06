@@ -5,7 +5,12 @@ struct ClassifierTests {
     func hexColors() {
         expect(Classifier.kind(forText: "#3D8BFF", sourceBundleID: nil) == .color)
         expect(Classifier.kind(forText: "  #fff \n", sourceBundleID: nil) == .color)
-        expect(Classifier.kind(forText: "3D8BFF", sourceBundleID: nil) == .text)
+        expect(Classifier.kind(forText: "3D8BFF", sourceBundleID: nil) == .color)
+        expect(Classifier.kind(forText: "E5E5E5", sourceBundleID: "com.figma.DesktopBeta") == .color)
+        expect(Classifier.kind(forText: "E5E5E580", sourceBundleID: "com.figma.Desktop") == .color)
+        expect(Classifier.kind(forText: "facade", sourceBundleID: nil) == .text)
+        expect(Classifier.kind(forText: "123456", sourceBundleID: nil) == .text)
+        expect(Classifier.kind(forText: "1a2b3c4d", sourceBundleID: nil) == .text)
         expect(Classifier.kind(forText: "#12345", sourceBundleID: nil) == .text)
     }
 

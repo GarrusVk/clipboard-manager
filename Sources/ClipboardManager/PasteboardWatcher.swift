@@ -17,6 +17,15 @@ final class PasteboardWatcher {
         lastChangeCount = pasteboard.changeCount
     }
 
+    /// Text saved before a color rule existed, such as a Figma color copied without "#", becomes a color.
+    func reclassifyColors() {
+        for item in store.items where item.kind == .text {
+            if Classifier.kind(forText: item.text ?? "", sourceBundleID: item.sourceBundleID) == .color {
+                store.update(item.id) { $0.kind = .color }
+            }
+        }
+    }
+
     /// GIF links saved before GIF previews existed get one now.
     func backfillGIFPreviews() {
         for item in store.items where item.kind == .link && item.previewName == nil {

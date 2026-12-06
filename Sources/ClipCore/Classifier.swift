@@ -32,7 +32,7 @@ public enum Classifier {
 
     public static func kind(forText raw: String, sourceBundleID: String?) -> ClipKind {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if isHexColor(s) { return .color }
+        if isHexColor(s) || isBareHexColor(s, sourceBundleID: sourceBundleID) { return .color }
         if isLink(s) { return .link }
         if let id = sourceBundleID, codeApps.contains(id) || id.hasPrefix("com.jetbrains.") { return .code }
         if looksLikeCode(s) { return .code }
@@ -45,6 +45,19 @@ public enum Classifier {
         guard [3, 6, 8].contains(hex.count) else { return false }
         return hex.allSatisfy(\.isHexDigit)
     }
+
+    /// Design apps such as Figma copy colors without the "#". Elsewhere, six hex characters
+    /// mixing digits and letters (3D8BFF) are almost always a color, while words made only of
+    /// the letters A–F (facade) and plain numbers stay text.
+    public static func isBareHexColor(_ s: String, sourceBundleID: String?) -> Bool {
+        guard s.allSatisfy(\.isHexDigit) else { return false }
+        if let id = sourceBundleID, designApps.contains(where: { id.hasPrefix($0) }) {
+            return [6, 8].contains(s.count)
+        }
+        return s.count == 6 && s.contains(where: \.isNumber) && s.contains(where: \.isLetter)
+    }
+
+    static let designApps = ["com.figma.", "com.bohemiancoding.sketch", "com.adobe.", "com.pixelmatorteam.", "com.seriflabs."]
 
     public static func isLink(_ s: String) -> Bool {
         guard !s.isEmpty, !s.contains(where: \.isWhitespace),
