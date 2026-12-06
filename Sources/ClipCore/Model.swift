@@ -19,6 +19,8 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
     public var linkTitle: String?
     /// File name of the site's icon (PNG), for link items.
     public var faviconName: String?
+    /// File name of an animated preview, for links to GIF pages such as Tenor or Giphy.
+    public var previewName: String?
     public var pixelWidth: Int?
     public var pixelHeight: Int?
     public var byteCount: Int?
@@ -38,6 +40,7 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
         richTextName: String? = nil,
         linkTitle: String? = nil,
         faviconName: String? = nil,
+        previewName: String? = nil,
         pixelWidth: Int? = nil,
         pixelHeight: Int? = nil,
         byteCount: Int? = nil,
@@ -55,6 +58,7 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
         self.richTextName = richTextName
         self.linkTitle = linkTitle
         self.faviconName = faviconName
+        self.previewName = previewName
         self.pixelWidth = pixelWidth
         self.pixelHeight = pixelHeight
         self.byteCount = byteCount
@@ -84,6 +88,9 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
     /// True for animated GIFs stored by the app.
     public var isGIF: Bool { imageName?.lowercased().hasSuffix(".gif") == true }
 
+    /// True when the row shows an animated GIF: a copied GIF, or a link to one.
+    public var showsGIF: Bool { isGIF || previewName?.lowercased().hasSuffix(".gif") == true }
+
     /// Text that search matches against.
     public var searchableText: String {
         [text, linkTitle, fileURLs?.map(\.lastPathComponent).joined(separator: " "), sourceName]
@@ -93,13 +100,14 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
 }
 
 public enum ClipFilter: String, CaseIterable, Identifiable, Sendable {
-    case all, text, images, links, files
+    case all, favorites, text, images, links, files
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .all: "All"
+        case .favorites: "Favorites"
         case .text: "Text"
         case .images: "Images"
         case .links: "Links"
@@ -107,13 +115,15 @@ public enum ClipFilter: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public func matches(_ kind: ClipKind) -> Bool {
+    public func matches(_ item: ClipItem) -> Bool {
+        let kind = item.kind
         switch self {
-        case .all: true
-        case .text: kind == .text || kind == .code || kind == .color
-        case .images: kind == .image
-        case .links: kind == .link
-        case .files: kind == .file
+        case .all: return true
+        case .favorites: return item.pinned
+        case .text: return kind == .text || kind == .code || kind == .color
+        case .images: return kind == .image
+        case .links: return kind == .link
+        case .files: return kind == .file
         }
     }
 }

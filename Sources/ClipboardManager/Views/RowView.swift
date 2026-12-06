@@ -4,19 +4,25 @@ import SwiftUI
 struct RowView: View {
     let item: ClipItem
     @EnvironmentObject private var c: Controller
+    @EnvironmentObject private var settings: AppSettings
 
     private var selected: Bool { c.selectedID == item.id }
     private var hovered: Bool { c.hoveredID == item.id }
     private var monospaced: Bool { item.kind == .code || item.kind == .color }
+    /// Like Dock magnification: the row under the pointer grows.
+    private var magnified: Bool { hovered && settings.magnification > 1.05 }
+    private var thumbSize: CGFloat { magnified ? 36 * settings.magnification : 36 }
+    private var showsMoreText: Bool { magnified && [.text, .code, .link].contains(item.kind) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            ItemThumb(item: item)
+        HStack(alignment: magnified ? .top : .center, spacing: 12) {
+            ItemThumb(item: item, size: thumbSize)
             VStack(alignment: .leading, spacing: 2) {
-                Text(highlighted(c.displayTitle(item)))
+                // Magnified text rows show the copied text itself, not just its first line.
+                Text(highlighted(showsMoreText && item.kind != .link ? (item.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : c.displayTitle(item)))
                     .font(.system(size: 13, weight: .medium, design: monospaced ? .monospaced : .default))
                     .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(showsMoreText ? 4 : 1)
                 Text(c.meta(item))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textTertiary)
@@ -27,6 +33,7 @@ struct RowView: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
+        .animation(.spring(response: 0.28, dampingFraction: 0.78), value: magnified)
         .background(selected || hovered ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .contentShape(Rectangle())
         .onHover { inside in
@@ -41,7 +48,7 @@ struct RowView: View {
                 Paster.write(item, plainText: false, store: c.store)
                 c.willWritePasteboard()
             }
-            Button(item.pinned ? "Unpin" : "Pin") { c.togglePin(item) }
+            Button(item.pinned ? "Remove from Favorites" : "Add to Favorites") { c.togglePin(item) }
             if item.kind == .link, let url = URL(string: item.text ?? "") {
                 Button("Open link") { NSWorkspace.shared.open(url) }
             }
@@ -56,7 +63,7 @@ struct RowView: View {
     @ViewBuilder private var trailing: some View {
         if hovered {
             HStack(spacing: 4) {
-                iconButton(item.pinned ? "pin.slash" : "pin", tint: Theme.textSecondary, fill: Theme.selected, help: item.pinned ? "Unpin  ⌘P" : "Pin  ⌘P") { c.togglePin(item) }
+                iconButton(item.pinned ? "star.fill" : "star", tint: item.pinned ? Theme.accent : Theme.textSecondary, fill: Theme.selected, help: item.pinned ? "Remove from Favorites  ⌘D" : "Add to Favorites  ⌘D") { c.togglePin(item) }
                 iconButton("trash", tint: Theme.danger, fill: Theme.dangerSoft, help: "Delete  ⌫") { c.delete(item) }
             }
         } else if selected {

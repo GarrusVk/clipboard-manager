@@ -17,6 +17,14 @@ final class PasteboardWatcher {
         lastChangeCount = pasteboard.changeCount
     }
 
+    /// GIF links saved before GIF previews existed get one now.
+    func backfillGIFPreviews() {
+        for item in store.items where item.kind == .link && item.previewName == nil {
+            let host = URL(string: item.text ?? "")?.host() ?? ""
+            if host.hasSuffix("tenor.com") || host.hasSuffix("giphy.com") { fetchPreview(item.id, again: true) }
+        }
+    }
+
     func start() {
         timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.poll() }
@@ -92,15 +100,17 @@ final class PasteboardWatcher {
     }
 
     /// Loads the page title and site icon for a link, once.
-    private func fetchPreview(_ id: UUID) {
-        guard settings.fetchLinkPreviews, let item = store.item(id), item.linkTitle == nil,
+    private func fetchPreview(_ id: UUID, again: Bool = false) {
+        guard settings.fetchLinkPreviews, let item = store.item(id), item.linkTitle == nil || again,
               let url = URL(string: item.text ?? ""), ["http", "https"].contains(url.scheme?.lowercased()) else { return }
         Task { [store] in
             let result = await LinkPreview.fetch(url)
             let iconName = result.icon.flatMap { try? store.storeFile($0, id: id, ext: "favicon.png") }
+            let previewName = result.gif.flatMap { try? store.storeFile($0, id: id, ext: "preview.gif") }
             store.update(id) {
                 $0.linkTitle = result.title ?? ""
                 $0.faviconName = iconName
+                $0.previewName = previewName
             }
         }
     }

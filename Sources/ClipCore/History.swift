@@ -11,15 +11,15 @@ public enum History {
     public static func filtered(_ items: [ClipItem], filter: ClipFilter, query: String) -> [ClipItem] {
         let q = query.trimmingCharacters(in: .whitespaces)
         return items.filter { item in
-            filter.matches(item.kind) && (q.isEmpty || item.searchableText.localizedCaseInsensitiveContains(q))
+            filter.matches(item) && (q.isEmpty || item.searchableText.localizedCaseInsensitiveContains(q))
         }
     }
 
-    /// Pinned items first, then one section per day, newest first.
+    /// Favorites first, then one section per day, newest first.
     public static func sections(_ items: [ClipItem], now: Date = Date(), calendar: Calendar = .current) -> [DaySection] {
         var result: [DaySection] = []
         let pinned = items.filter(\.pinned)
-        if !pinned.isEmpty { result.append(DaySection(id: "pinned", title: "Pinned", items: pinned)) }
+        if !pinned.isEmpty { result.append(DaySection(id: "pinned", title: "Favorites", items: pinned)) }
         var order: [Date] = []
         var byDay: [Date: [ClipItem]] = [:]
         for item in items where !item.pinned {
@@ -55,7 +55,7 @@ public enum History {
         return counts
     }
 
-    /// Unpinned items older than the retention window.
+    /// Items older than the retention window, except favorites.
     public static func expired(_ items: [ClipItem], days: Int, now: Date = Date()) -> [ClipItem] {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
         return items.filter { !$0.pinned && $0.createdAt < cutoff }

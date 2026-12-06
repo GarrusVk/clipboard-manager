@@ -6,6 +6,7 @@ enum LinkPreview {
     struct Result {
         var title: String?
         var icon: Data?
+        var gif: Data?
     }
 
     static func fetch(_ url: URL) async -> Result {
@@ -17,12 +18,23 @@ enum LinkPreview {
         // Only the head matters, and pages can be large.
         let html = String(decoding: data.prefix(300_000), as: UTF8.self)
         let title = (meta(html, "og:title") ?? tagText(html, "title")).map(clean)
+        let gif = await gifPreview(html, base: base)
         var iconURLs = linkIcons(html).compactMap { URL(string: $0, relativeTo: base)?.absoluteURL }
         if let host = base.host() { iconURLs.append(URL(string: "https://\(host)/favicon.ico")!) }
         for iconURL in iconURLs {
-            if let png = await iconPNG(iconURL) { return Result(title: title, icon: png) }
+            if let png = await iconPNG(iconURL) { return Result(title: title, icon: png, gif: gif) }
         }
-        return Result(title: title, icon: nil)
+        return Result(title: title, icon: nil, gif: gif)
+    }
+
+    /// GIF sites such as Tenor and Giphy name the GIF itself as the page's preview image.
+    private static func gifPreview(_ html: String, base: URL) async -> Data? {
+        guard let src = meta(html, "og:image") ?? meta(html, "twitter:image"),
+              meta(html, "og:image:type")?.lowercased() == "image/gif" || src.lowercased().contains(".gif"),
+              let url = URL(string: src, relativeTo: base)?.absoluteURL,
+              let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 10)),
+              data.count < 15_000_000, data.starts(with: Array("GIF8".utf8)) else { return nil }
+        return data
     }
 
     private static func iconPNG(_ url: URL) async -> Data? {

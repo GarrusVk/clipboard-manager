@@ -43,7 +43,7 @@ struct HistoryTests {
     func groupsPinnedThenByDay() {
         let items = [item("a", hoursAgo: 1), item("b", hoursAgo: 30), item("p", hoursAgo: 100, pinned: true), item("c", hoursAgo: 60)]
         let sections = History.sections(items, now: now, calendar: cal)
-        expect(sections.map(\.title) == ["Pinned", "Today", "Yesterday", "Thursday"])
+        expect(sections.map(\.title) == ["Favorites", "Today", "Yesterday", "Thursday"])
         expect(sections[0].items.map(\.text) == ["p"])
     }
 
@@ -113,9 +113,15 @@ struct HistoryTests {
         expect(History.filtered(s.items, filter: .all, query: "inspiration").count == 1)
     }
 
+    func favoritesFilter() {
+        let items = [ClipItem(kind: .text, text: "a", pinned: true, signature: "a"), ClipItem(kind: .text, text: "b", signature: "b")]
+        expect(History.filtered(items, filter: .favorites, query: "").map(\.text) == ["a"])
+    }
+
     func gifDetection() {
         expect(ClipItem(kind: .image, imageName: "x.gif", signature: "g").isGIF)
         expect(!ClipItem(kind: .image, imageName: "x.png", signature: "p").isGIF)
+        expect(ClipItem(kind: .link, text: "https://tenor.com/view/x", previewName: "x.preview.gif", signature: "t").showsGIF)
     }
 
     func clearAllKeepsPinned() {
@@ -176,6 +182,7 @@ func expect(_ condition: @autoclosure () -> Bool, file: StaticString = #fileID, 
     run("clearAllKeepsPinned", s.clearAllKeepsPinned)
     run("linkTitleIsUsedAndSearchable", s.linkTitleIsUsedAndSearchable)
     run("gifDetection", s.gifDetection)
+    run("favoritesFilter", s.favoritesFilter)
     run("pruneRemovesImageFiles", s.pruneRemovesImageFiles)
     print("\(checks) checks, \(failures) failed")
     exit(failures == 0 ? 0 : 1)

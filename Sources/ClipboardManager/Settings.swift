@@ -50,6 +50,9 @@ final class AppSettings: ObservableObject {
     @Published var keepLinks: Bool { didSet { defaults.set(keepLinks, forKey: "keepLinks") } }
     @Published var keepFiles: Bool { didSet { defaults.set(keepFiles, forKey: "keepFiles") } }
     @Published var keepColors: Bool { didSet { defaults.set(keepColors, forKey: "keepColors") } }
+    /// How much a hovered item grows: 1 is off, 3 is the largest.
+    @Published var magnification: Double { didSet { defaults.set(magnification, forKey: "magnification") } }
+    static let magnificationRange = 1.0...3.0
     @Published var copySound: Bool { didSet { defaults.set(copySound, forKey: "copySound") } }
     @Published var fetchLinkPreviews: Bool { didSet { defaults.set(fetchLinkPreviews, forKey: "fetchLinkPreviews") } }
     @Published var hotKey: KeyCombo {
@@ -59,7 +62,7 @@ final class AppSettings: ObservableObject {
     init() {
         defaults.register(defaults: [
             "retentionDays": 7, "keepText": true, "keepImages": true,
-            "keepLinks": true, "keepFiles": true, "keepColors": true, "fetchLinkPreviews": true, "copySound": true,
+            "keepLinks": true, "keepFiles": true, "keepColors": true, "fetchLinkPreviews": true, "copySound": true, "magnification": 2.2,
         ])
         retentionDays = defaults.integer(forKey: "retentionDays")
         keepText = defaults.bool(forKey: "keepText")
@@ -69,6 +72,7 @@ final class AppSettings: ObservableObject {
         keepColors = defaults.bool(forKey: "keepColors")
         fetchLinkPreviews = defaults.bool(forKey: "fetchLinkPreviews")
         copySound = defaults.bool(forKey: "copySound")
+        magnification = defaults.double(forKey: "magnification")
         hotKey = defaults.data(forKey: "hotKey").flatMap { try? JSONDecoder().decode(KeyCombo.self, from: $0) } ?? .default
     }
 

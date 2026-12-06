@@ -151,7 +151,7 @@ final class Controller: ObservableObject {
         case 51 where cmd || query.isEmpty: // ⌫
             if let item = selectedItem { delete(item) }
             return true
-        case 35 where cmd: // ⌘P
+        case 2 where cmd, 35 where cmd: // ⌘D (⌘P still works)
             if let item = selectedItem { togglePin(item) }
             return true
         case 6 where cmd && store.lastDeleted != nil: // ⌘Z

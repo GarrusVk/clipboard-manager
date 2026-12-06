@@ -70,8 +70,10 @@ struct ListScreen: View {
         let matching = History.filtered(store.items, filter: .all, query: c.query)
         return HStack(spacing: 6) {
             ForEach(ClipFilter.allCases) { f in
-                let count = c.query.isEmpty ? nil : matching.filter { f.matches($0.kind) }.count
-                if f == .all || count != 0 {
+                let count = c.query.isEmpty ? nil : matching.filter { f.matches($0) }.count
+                // Favorites only shows once there is one; the other chips hide when a search finds none.
+                let hasFavorites = store.items.contains(where: \.pinned)
+                if f == .all || (f == .favorites ? hasFavorites && count != 0 : count != 0) {
                     Chip(title: f.title, count: count, selected: c.filter == f) { c.filter = f }
                 }
             }
@@ -88,7 +90,7 @@ struct ListScreen: View {
                 HStack {
                     SectionLabel(title: section.title)
                     Spacer()
-                    if section.id == "pinned" { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Theme.accent) }
+                    if section.id == "pinned" { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.accent) }
                 }
                 .padding(.horizontal, 10)
                 .padding(.top, 10)

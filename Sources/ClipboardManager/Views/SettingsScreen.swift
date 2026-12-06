@@ -57,7 +57,7 @@ struct SettingsScreen: View {
                         }
                     }
                     .padding(3)
-                    Text("Pinned items are never removed.").font(.system(size: 11)).foregroundStyle(Theme.textTertiary).padding(.horizontal, 6)
+                    Text("Favorites are never removed.").font(.system(size: 11)).foregroundStyle(Theme.textTertiary).padding(.horizontal, 6)
                 }
                 .padding(10)
             }
@@ -75,6 +75,26 @@ struct SettingsScreen: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            group("Magnification") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Hover to enlarge an item").font(.system(size: 13)).foregroundStyle(Theme.textPrimary)
+                        Spacer()
+                        Text(settings.magnification < 1.05 ? "Off" : String(format: "%.1f×", settings.magnification))
+                            .font(Theme.label(11)).foregroundStyle(Theme.textSecondary)
+                    }
+                    HStack(spacing: 10) {
+                        Image(systemName: "photo").font(.system(size: 10)).foregroundStyle(Theme.textTertiary)
+                        Slider(value: $settings.magnification, in: AppSettings.magnificationRange)
+                            .tint(Theme.accent)
+                            .controlSize(.small)
+                        Image(systemName: "photo").font(.system(size: 15)).foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
             }
 
             group("What to keep") {
@@ -117,7 +137,7 @@ struct SettingsScreen: View {
                 HStack {
                     SectionLabel(title: "Clear history")
                     Spacer()
-                    Text("Pinned items stay").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
+                    Text("Favorites stay").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
                 }
                 HoldToClearButton(count: store.items.filter { !$0.pinned }.count) { c.clearHistory() }
             }

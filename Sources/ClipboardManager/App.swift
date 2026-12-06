@@ -74,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         watcher = PasteboardWatcher(store: store, settings: settings)
         watcher.start()
+        watcher.backfillGIFPreviews()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {

@@ -46,32 +46,41 @@ final class Thumbnails: ObservableObject {
     }
 }
 
-/// The square preview at the start of each row.
+/// The square preview at the start of each row. It grows when the row is magnified;
+/// enlarged images show in full instead of cropped.
 struct ItemThumb: View {
     let item: ClipItem
+    var size: CGFloat = 36
     @EnvironmentObject private var store: ClipStore
     @EnvironmentObject private var c: Controller
     @ObservedObject private var thumbnails = Thumbnails.shared
     private var isSnapshot: Bool { c.isSnapshot }
+    private var enlarged: Bool { size > 40 }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: min(8 * size / 36, 14), style: .continuous) }
 
     var body: some View {
         ZStack {
             switch item.kind {
             case .color:
-                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(colorFromHex(item.text ?? "") ?? .gray)
+                shape.fill(colorFromHex(item.text ?? "") ?? .gray)
             case .image where item.isGIF && !isSnapshot:
                 if let url = store.imageURL(for: item) {
-                    AnimatedImage(url: url)
-                        .frame(width: 36, height: 36)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    AnimatedImage(url: url, fill: !enlarged)
+                        .frame(width: size, height: size)
+                        .background(enlarged ? Theme.raised : .clear)
+                        .clipShape(shape)
+                }
+            case .link where item.previewName != nil && !isSnapshot:
+                if let url = store.previewURL(for: item) {
+                    AnimatedImage(url: url, fill: !enlarged)
+                        .frame(width: size, height: size)
+                        .background(enlarged ? Theme.raised : .clear)
+                        .clipShape(shape)
                 }
             case .link:
                 if let url = store.faviconURL(for: item), let icon = NSImage(contentsOf: url) {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(Theme.raised)
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.strokeSubtle))
-                        .overlay(Image(nsImage: icon).resizable().interpolation(.high).frame(width: 18, height: 18)
-                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous)))
+                    tile.overlay(Image(nsImage: icon).resizable().interpolation(.high).frame(width: size / 2, height: size / 2)
+                        .clipShape(RoundedRectangle(cornerRadius: size / 9, style: .continuous)))
                 } else {
                     symbolTile("link")
                 }
@@ -79,9 +88,11 @@ struct ItemThumb: View {
                 if let image = thumbnails.cached(item) {
                     Image(nsImage: image)
                         .resizable()
-                        .aspectRatio(contentMode: item.kind == .image ? .fill : .fit)
-                        .frame(width: 36, height: 36)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: item.kind == .image && !enlarged ? .fill : .fit)
+                        .frame(width: size, height: size)
+                        .background(enlarged && item.kind == .image ? Theme.raised : .clear)
+                        .clipShape(shape)
                 } else {
                     symbolTile(item.kind == .image ? "photo" : "doc")
                 }
@@ -89,9 +100,9 @@ struct ItemThumb: View {
             case .code: symbolTile("chevron.left.forwardslash.chevron.right")
             }
         }
-        .frame(width: 36, height: 36)
+        .frame(width: size, height: size)
         .overlay(alignment: .bottomTrailing) {
-            if item.isGIF {
+            if item.showsGIF {
                 Text("GIF").font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
                     .padding(.horizontal, 3).padding(.vertical, 1)
                     .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 3))
@@ -99,21 +110,24 @@ struct ItemThumb: View {
             }
         }
         .task(id: item.id) {
-            if item.kind == .image || item.kind == .file { _ = await thumbnails.load(item, store: store) }
+            // Large enough to stay sharp when magnified.
+            if item.kind == .image || item.kind == .file { _ = await thumbnails.load(item, store: store, side: 120) }
         }
     }
 
+    private var tile: some View {
+        shape.fill(Theme.raised).overlay(shape.strokeBorder(Theme.strokeSubtle))
+    }
+
     private func symbolTile(_ name: String) -> some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(Theme.raised)
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.strokeSubtle))
-            .overlay(Image(systemName: name).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textSecondary))
+        tile.overlay(Image(systemName: name).font(.system(size: 13 * size / 36, weight: .medium)).foregroundStyle(Theme.textSecondary))
     }
 }
 
 /// Plays an animated GIF. SwiftUI's Image shows only the first frame.
 struct AnimatedImage: NSViewRepresentable {
     let url: URL
+    var fill = true
 
     func makeNSView(context: Context) -> NSImageView {
         let view = NSImageView()
@@ -123,10 +137,12 @@ struct AnimatedImage: NSViewRepresentable {
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         view.wantsLayer = true
-        view.layer?.contentsGravity = .resizeAspectFill
+        view.layer?.contentsGravity = fill ? .resizeAspectFill : .resizeAspect
         view.image = NSImage(contentsOf: url)
         return view
     }
 
-    func updateNSView(_ view: NSImageView, context: Context) {}
+    func updateNSView(_ view: NSImageView, context: Context) {
+        view.layer?.contentsGravity = fill ? .resizeAspectFill : .resizeAspect
+    }
 }

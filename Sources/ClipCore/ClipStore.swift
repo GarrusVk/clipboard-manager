@@ -33,6 +33,10 @@ public final class ClipStore: ObservableObject {
         item.faviconName.map { imagesDirectory.appendingPathComponent($0) }
     }
 
+    public func previewURL(for item: ClipItem) -> URL? {
+        item.previewName.map { imagesDirectory.appendingPathComponent($0) }
+    }
+
     public func richTextURL(for item: ClipItem) -> URL? {
         item.richTextName.map { imagesDirectory.appendingPathComponent($0) }
     }
@@ -127,7 +131,7 @@ public final class ClipStore: ObservableObject {
 
     /// Removes the item's payload files (image and rich text).
     private func removeImageFile(_ item: ClipItem) {
-        for url in [imageURL(for: item), richTextURL(for: item), faviconURL(for: item)].compactMap({ $0 }) {
+        for url in [imageURL(for: item), richTextURL(for: item), faviconURL(for: item), previewURL(for: item)].compactMap({ $0 }) {
             try? FileManager.default.removeItem(at: url)
         }
     }
