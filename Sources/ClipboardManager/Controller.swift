@@ -22,6 +22,9 @@ final class Controller: ObservableObject {
     @Published var query = "" { didSet { selectFirst() } }
     @Published var filter: ClipFilter = .all { didSet { selectFirst() } }
     @Published var tab: Tab = .history { didSet { selectFirst() } }
+    /// The item whose title is being edited, and the text typed so far.
+    @Published var renamingID: UUID?
+    @Published var renameText = ""
     @Published var selectedID: UUID?
     @Published var hoveredID: UUID?
     @Published var screen: Screen = .list
@@ -63,6 +66,7 @@ final class Controller: ObservableObject {
         query = ""
         filter = .all
         tab = .history
+        renamingID = nil
         screen = .list
         hoveredID = nil
         recordingShortcut = false
@@ -123,6 +127,20 @@ final class Controller: ObservableObject {
     func togglePin(_ item: ClipItem) { store.togglePin(item.id) }
     func toggleFavorite(_ item: ClipItem) { store.toggleFavorite(item.id) }
 
+    func startRename(_ item: ClipItem) {
+        selectedID = item.id
+        renameText = item.isRenamed ? item.title : ""
+        renamingID = item.id
+    }
+
+    func commitRename() {
+        guard let id = renamingID else { return }
+        store.rename(id, to: renameText)
+        renamingID = nil
+    }
+
+    func cancelRename() { renamingID = nil }
+
     func clearHistory() {
         toastTask?.cancel()
         toastTitle = nil
@@ -146,6 +164,14 @@ final class Controller: ObservableObject {
         let option = flags.contains(.option)
 
         if recordingShortcut { return recordShortcut(event, flags: flags) }
+        // While renaming, keys go to the name field; ⏎ saves and esc cancels.
+        if renamingID != nil {
+            switch event.keyCode {
+            case 53: cancelRename(); return true
+            case 36, 76: commitRename(); return true
+            default: return false
+            }
+        }
 
         if event.keyCode == 53 { // esc
             if screen == .settings { screen = .list } else if !query.isEmpty { query = "" } else { hidePanel() }
@@ -165,6 +191,9 @@ final class Controller: ObservableObject {
             return true
         case 35 where cmd: // ⌘P
             if let item = selectedItem { togglePin(item) }
+            return true
+        case 15 where cmd: // ⌘R
+            if let item = selectedItem { startRename(item) }
             return true
         case 2 where cmd: // ⌘D
             if let item = selectedItem { toggleFavorite(item) }
@@ -198,7 +227,7 @@ final class Controller: ObservableObject {
     // MARK: Text
 
     func displayTitle(_ item: ClipItem) -> String {
-        guard item.kind == .image else { return item.title }
+        guard item.kind == .image, !item.isRenamed else { return item.title }
         let time = item.createdAt.formatted(date: .omitted, time: .shortened)
         if item.isGIF { return "GIF " + time }
         return (item.sourceBundleID == "com.apple.screencaptureui" ? "Screenshot " : "Image ") + time

@@ -5,6 +5,8 @@ struct RowView: View {
     let item: ClipItem
     @EnvironmentObject private var c: Controller
     @EnvironmentObject private var settings: AppSettings
+    @FocusState private var nameFocused: Bool
+    private var renaming: Bool { c.renamingID == item.id }
 
     private var selected: Bool { c.selectedID == item.id }
     private var hovered: Bool { c.hoveredID == item.id }
@@ -18,12 +20,29 @@ struct RowView: View {
         HStack(alignment: magnified ? .top : .center, spacing: 12) {
             ItemThumb(item: item, size: thumbSize)
             VStack(alignment: .leading, spacing: 2) {
+                if renaming {
+                    TextField(c.displayTitle(item), text: $c.renameText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.accent))
+                        .focused($nameFocused)
+                        .onAppear { nameFocused = true }
+                        .onChange(of: nameFocused) { _, focused in if !focused && renaming { c.commitRename() } }
+                } else {
                 // Magnified text rows show the copied text itself, not just its first line.
                 Text(highlighted(showsMoreText && item.kind != .link ? (item.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) : c.displayTitle(item)))
                     .font(.system(size: 13, weight: .medium, design: monospaced ? .monospaced : .default))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(showsMoreText ? 4 : 1)
+                }
                 HStack(spacing: 4) {
+                    if item.isRenamed {
+                        Image(systemName: "pencil").font(.system(size: 8, weight: .semibold)).foregroundStyle(Theme.textTertiary)
+                    }
                     if item.favorite && c.tab == .history {
                         Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(Theme.accent)
                     }
@@ -44,7 +63,7 @@ struct RowView: View {
         .onHover { inside in
             if inside { c.hoveredID = item.id } else if c.hoveredID == item.id { c.hoveredID = nil }
         }
-        .onTapGesture { c.paste(item) }
+        .onTapGesture { if !renaming { c.paste(item) } }
         .contextMenu {
             Button("Paste") { c.paste(item) }
             Button("Paste as plain text") { c.paste(item, plainText: true) }
@@ -55,6 +74,7 @@ struct RowView: View {
             }
             Button(item.pinned ? "Unpin" : "Pin") { c.togglePin(item) }
             Button(item.favorite ? "Remove from Favorites" : "Add to Favorites") { c.toggleFavorite(item) }
+            Button("Rename…") { c.startRename(item) }
             if item.kind == .link, let url = URL(string: item.text ?? "") {
                 Button("Open link") { NSWorkspace.shared.open(url) }
             }
@@ -67,7 +87,9 @@ struct RowView: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if hovered {
+        if renaming {
+            Text("⏎ save · esc").font(.system(size: 10)).foregroundStyle(Theme.textTertiary)
+        } else if hovered {
             HStack(spacing: 4) {
                 iconButton(item.pinned ? "pin.slash" : "pin", tint: Theme.textSecondary, fill: Theme.selected, help: item.pinned ? "Unpin  ⌘P" : "Pin  ⌘P") { c.togglePin(item) }
                 iconButton(item.favorite ? "star.fill" : "star", tint: item.favorite ? Theme.accent : Theme.textSecondary, fill: Theme.selected, help: item.favorite ? "Remove from Favorites  ⌘D" : "Add to Favorites  ⌘D") { c.toggleFavorite(item) }

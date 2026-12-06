@@ -69,6 +69,7 @@ struct ListScreen: View {
         .padding(.bottom, 12)
         .onAppear { searchFocused = true }
         .onChange(of: c.openCount) { searchFocused = true }
+        .onChange(of: c.renamingID) { _, id in if id == nil { searchFocused = true } }
     }
 
     /// History and Favorites, switched with a click or the tab key.

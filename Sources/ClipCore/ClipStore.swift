@@ -90,6 +90,12 @@ public final class ClipStore: ObservableObject {
         save()
     }
 
+    /// Gives an item a name. An empty name goes back to the item's own title.
+    public func rename(_ id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        update(id) { $0.customTitle = trimmed.isEmpty ? nil : String(trimmed.prefix(120)) }
+    }
+
     public func toggleFavorite(_ id: UUID) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
         items[i].favorite.toggle()

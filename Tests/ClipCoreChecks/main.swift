@@ -128,6 +128,17 @@ struct HistoryTests {
         expect((try? decoder.decode(ClipItem.self, from: Data(legacy.utf8)))?.favorite == false)
     }
 
+    func renameChangesTitleAndSearch() {
+        let s = makeStore()
+        let id = s.add(ClipItem(kind: .text, text: "8f2a-99c1-secret-looking-id", signature: "r"))
+        s.rename(id, to: "  Wifi password  ")
+        expect(s.items[0].title == "Wifi password")
+        expect(History.filtered(s.items, filter: .all, query: "wifi").count == 1)
+        expect(History.filtered(s.items, filter: .all, query: "99c1").count == 1)
+        s.rename(id, to: " ")
+        expect(s.items[0].title == "8f2a-99c1-secret-looking-id" && !s.items[0].isRenamed)
+    }
+
     func gifDetection() {
         expect(ClipItem(kind: .image, imageName: "x.gif", signature: "g").isGIF)
         expect(!ClipItem(kind: .image, imageName: "x.png", signature: "p").isGIF)
@@ -192,6 +203,7 @@ func expect(_ condition: @autoclosure () -> Bool, file: StaticString = #fileID, 
     run("clearAllKeepsPinned", s.clearAllKeepsPinned)
     run("linkTitleIsUsedAndSearchable", s.linkTitleIsUsedAndSearchable)
     run("gifDetection", s.gifDetection)
+    run("renameChangesTitleAndSearch", s.renameChangesTitleAndSearch)
     run("favoritesNeverExpireOrClear", s.favoritesNeverExpireOrClear)
     run("pruneRemovesImageFiles", s.pruneRemovesImageFiles)
     print("\(checks) checks, \(failures) failed")

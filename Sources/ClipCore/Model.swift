@@ -19,6 +19,8 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
     public var linkTitle: String?
     /// File name of the site's icon (PNG), for link items.
     public var faviconName: String?
+    /// A name the user gave the item, shown instead of its own title.
+    public var customTitle: String?
     /// File name of an animated preview, for links to GIF pages such as Tenor or Giphy.
     public var previewName: String?
     public var pixelWidth: Int?
@@ -79,7 +81,10 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
     }
 
     /// The main line shown for the item.
+    public var isRenamed: Bool { customTitle?.isEmpty == false }
+
     public var title: String {
+        if let customTitle, !customTitle.isEmpty { return customTitle }
         switch kind {
         case .link where linkTitle?.isEmpty == false:
             return linkTitle!
@@ -102,7 +107,7 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
 
     /// Text that search matches against.
     public var searchableText: String {
-        [text, linkTitle, fileURLs?.map(\.lastPathComponent).joined(separator: " "), sourceName]
+        [customTitle, text, linkTitle, fileURLs?.map(\.lastPathComponent).joined(separator: " "), sourceName]
             .compactMap { $0 }
             .joined(separator: " ")
     }
