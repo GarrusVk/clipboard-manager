@@ -91,6 +91,7 @@ struct RowView: View {
             Text("⏎ save · esc").font(.system(size: 10)).foregroundStyle(Theme.textTertiary)
         } else if hovered {
             HStack(spacing: 4) {
+                iconButton("pencil", tint: Theme.textSecondary, fill: Theme.selected, help: "Rename  ⌘R") { c.startRename(item) }
                 iconButton(item.pinned ? "pin.slash" : "pin", tint: Theme.textSecondary, fill: Theme.selected, help: item.pinned ? "Unpin  ⌘P" : "Pin  ⌘P") { c.togglePin(item) }
                 iconButton(item.favorite ? "star.fill" : "star", tint: item.favorite ? Theme.accent : Theme.textSecondary, fill: Theme.selected, help: item.favorite ? "Remove from Favorites  ⌘D" : "Add to Favorites  ⌘D") { c.toggleFavorite(item) }
                 iconButton("trash", tint: Theme.danger, fill: Theme.dangerSoft, help: "Delete  ⌫") { c.delete(item) }
