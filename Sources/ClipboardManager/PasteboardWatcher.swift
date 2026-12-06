@@ -107,8 +107,8 @@ final class PasteboardWatcher {
 
     /// A quiet tick when something new is saved.
     private static let copySound: NSSound? = {
-        let sound = NSSound(named: "Tink")
-        sound?.volume = 0.2
+        let sound = NSSound(named: "Purr")
+        sound?.volume = 0.25
         return sound
     }()
 
