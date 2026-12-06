@@ -105,6 +105,19 @@ struct HistoryTests {
         expect(reloaded.items[0].pinned)
     }
 
+    func linkTitleIsUsedAndSearchable() {
+        let s = makeStore()
+        let id = s.add(ClipItem(kind: .link, text: "https://inspora.design", signature: "l"))
+        s.update(id) { $0.linkTitle = "Inspora — Design inspiration" }
+        expect(s.items[0].title == "Inspora — Design inspiration")
+        expect(History.filtered(s.items, filter: .all, query: "inspiration").count == 1)
+    }
+
+    func gifDetection() {
+        expect(ClipItem(kind: .image, imageName: "x.gif", signature: "g").isGIF)
+        expect(!ClipItem(kind: .image, imageName: "x.png", signature: "p").isGIF)
+    }
+
     func clearAllKeepsPinned() {
         let s = makeStore()
         s.add(ClipItem(kind: .text, text: "a", signature: "a"))
@@ -161,6 +174,8 @@ func expect(_ condition: @autoclosure () -> Bool, file: StaticString = #fileID, 
     run("deleteAndUndoRestorePosition", s.deleteAndUndoRestorePosition)
     run("persistsAcrossLoads", s.persistsAcrossLoads)
     run("clearAllKeepsPinned", s.clearAllKeepsPinned)
+    run("linkTitleIsUsedAndSearchable", s.linkTitleIsUsedAndSearchable)
+    run("gifDetection", s.gifDetection)
     run("pruneRemovesImageFiles", s.pruneRemovesImageFiles)
     print("\(checks) checks, \(failures) failed")
     exit(failures == 0 ? 0 : 1)

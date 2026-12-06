@@ -50,6 +50,7 @@ final class AppSettings: ObservableObject {
     @Published var keepLinks: Bool { didSet { defaults.set(keepLinks, forKey: "keepLinks") } }
     @Published var keepFiles: Bool { didSet { defaults.set(keepFiles, forKey: "keepFiles") } }
     @Published var keepColors: Bool { didSet { defaults.set(keepColors, forKey: "keepColors") } }
+    @Published var fetchLinkPreviews: Bool { didSet { defaults.set(fetchLinkPreviews, forKey: "fetchLinkPreviews") } }
     @Published var hotKey: KeyCombo {
         didSet { defaults.set(try? JSONEncoder().encode(hotKey), forKey: "hotKey") }
     }
@@ -57,7 +58,7 @@ final class AppSettings: ObservableObject {
     init() {
         defaults.register(defaults: [
             "retentionDays": 7, "keepText": true, "keepImages": true,
-            "keepLinks": true, "keepFiles": true, "keepColors": true,
+            "keepLinks": true, "keepFiles": true, "keepColors": true, "fetchLinkPreviews": true,
         ])
         retentionDays = defaults.integer(forKey: "retentionDays")
         keepText = defaults.bool(forKey: "keepText")
@@ -65,6 +66,7 @@ final class AppSettings: ObservableObject {
         keepLinks = defaults.bool(forKey: "keepLinks")
         keepFiles = defaults.bool(forKey: "keepFiles")
         keepColors = defaults.bool(forKey: "keepColors")
+        fetchLinkPreviews = defaults.bool(forKey: "fetchLinkPreviews")
         hotKey = defaults.data(forKey: "hotKey").flatMap { try? JSONDecoder().decode(KeyCombo.self, from: $0) } ?? .default
     }
 

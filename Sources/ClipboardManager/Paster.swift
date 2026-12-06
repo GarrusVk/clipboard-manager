@@ -9,6 +9,14 @@ enum Paster {
         let pb = NSPasteboard.general
         pb.clearContents()
         switch item.kind {
+        case .image where item.isGIF:
+            // Apps that accept GIFs read the gif data or the file; others fall back to a still frame.
+            guard let url = store.imageURL(for: item), let gif = try? Data(contentsOf: url) else { return }
+            let entry = NSPasteboardItem()
+            entry.setData(gif, forType: PasteboardWatcher.gifType)
+            entry.setString(url.absoluteString, forType: .fileURL)
+            if let tiff = NSImage(data: gif)?.tiffRepresentation { entry.setData(tiff, forType: .tiff) }
+            pb.writeObjects([entry])
         case .image:
             if let url = store.imageURL(for: item), let image = NSImage(contentsOf: url) {
                 pb.writeObjects([image])

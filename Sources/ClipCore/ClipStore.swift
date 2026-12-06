@@ -29,6 +29,10 @@ public final class ClipStore: ObservableObject {
         item.imageName.map { imagesDirectory.appendingPathComponent($0) }
     }
 
+    public func faviconURL(for item: ClipItem) -> URL? {
+        item.faviconName.map { imagesDirectory.appendingPathComponent($0) }
+    }
+
     public func richTextURL(for item: ClipItem) -> URL? {
         item.richTextName.map { imagesDirectory.appendingPathComponent($0) }
     }
@@ -41,7 +45,9 @@ public final class ClipStore: ObservableObject {
     }
 
     /// Adds an item at the top. Copying identical content again moves the existing item up instead.
-    public func add(_ item: ClipItem) {
+    /// Returns the id of the item now at the top.
+    @discardableResult
+    public func add(_ item: ClipItem) -> UUID {
         if let i = items.firstIndex(where: { $0.signature == item.signature }) {
             var existing = items.remove(at: i)
             if item.imageName != existing.imageName || item.richTextName != existing.richTextName { removeImageFile(item) }
@@ -52,6 +58,16 @@ public final class ClipStore: ObservableObject {
         } else {
             items.insert(item, at: 0)
         }
+        save()
+        return items[0].id
+    }
+
+    public func item(_ id: UUID) -> ClipItem? { items.first { $0.id == id } }
+
+    /// Changes an item in place, for details that arrive later such as a link's title.
+    public func update(_ id: UUID, _ change: (inout ClipItem) -> Void) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        change(&items[i])
         save()
     }
 
@@ -111,7 +127,7 @@ public final class ClipStore: ObservableObject {
 
     /// Removes the item's payload files (image and rich text).
     private func removeImageFile(_ item: ClipItem) {
-        for url in [imageURL(for: item), richTextURL(for: item)].compactMap({ $0 }) {
+        for url in [imageURL(for: item), richTextURL(for: item), faviconURL(for: item)].compactMap({ $0 }) {
             try? FileManager.default.removeItem(at: url)
         }
     }

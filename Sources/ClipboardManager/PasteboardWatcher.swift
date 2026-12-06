@@ -36,7 +36,8 @@ final class PasteboardWatcher {
         guard !Classifier.shouldSkip(types: types) else { return }
         let app = NSWorkspace.shared.frontmostApplication
         if let item = capture(types: types, sourceID: app?.bundleIdentifier, sourceName: app?.localizedName) {
-            store.add(item)
+            let id = store.add(item)
+            if item.kind == .link { fetchPreview(id) }
         }
     }
 
@@ -47,6 +48,17 @@ final class PasteboardWatcher {
             let size = urls.compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }.reduce(0, +)
             return ClipItem(kind: .file, fileURLs: urls, byteCount: size, sourceBundleID: sourceID, sourceName: sourceName,
                             signature: "file:" + urls.map(\.path).joined(separator: "|"))
+        }
+
+        // Animated GIFs, copied from a browser or Messages. Keep the original bytes so they stay animated.
+        if let gif = pasteboard.data(forType: Self.gifType) {
+            guard settings.keepImages else { return nil }
+            let id = UUID()
+            guard let name = try? store.storeFile(gif, id: id, ext: "gif") else { return nil }
+            let rep = NSBitmapImageRep(data: gif)
+            return ClipItem(id: id, kind: .image, imageName: name, pixelWidth: rep?.pixelsWide, pixelHeight: rep?.pixelsHigh,
+                            byteCount: gif.count, sourceBundleID: sourceID, sourceName: sourceName,
+                            signature: "img:" + SHA256.hash(data: gif).map { String(format: "%02x", $0) }.joined())
         }
 
         let string = pasteboard.string(forType: .string)
@@ -77,6 +89,22 @@ final class PasteboardWatcher {
         return ClipItem(id: id, kind: kind, text: text, richTextName: richName, byteCount: string.utf8.count,
                         sourceBundleID: sourceID, sourceName: sourceName, signature: "txt:" + text)
     }
+
+    /// Loads the page title and site icon for a link, once.
+    private func fetchPreview(_ id: UUID) {
+        guard settings.fetchLinkPreviews, let item = store.item(id), item.linkTitle == nil,
+              let url = URL(string: item.text ?? ""), ["http", "https"].contains(url.scheme?.lowercased()) else { return }
+        Task { [store] in
+            let result = await LinkPreview.fetch(url)
+            let iconName = result.icon.flatMap { try? store.storeFile($0, id: id, ext: "favicon.png") }
+            store.update(id) {
+                $0.linkTitle = result.title ?? ""
+                $0.faviconName = iconName
+            }
+        }
+    }
+
+    static let gifType = NSPasteboard.PasteboardType("com.compuserve.gif")
 
     private func pngData() -> Data? {
         if let png = pasteboard.data(forType: .png) { return png }

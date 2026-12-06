@@ -1,3 +1,5 @@
+<img src="Resources/AppIcon.png" width="128" alt="">
+
 # Clipboard manager
 
 A clipboard history app for macOS that lives in the menu bar.
@@ -6,7 +8,8 @@ Press a shortcut, find something you copied earlier this week, and paste it agai
 
 ## Features
 
-- Keeps text, images and screenshots, links, files and colors
+- Keeps text, images and screenshots, animated GIFs, links, files and colors
+- Shows each link's page title and site icon
 - History for the last 7 days (adjustable), with pinned items that never expire
 - Search across everything you copied
 - Delete single items with undo, or hold to clear all history
@@ -18,13 +21,14 @@ Press a shortcut, find something you copied earlier this week, and paste it agai
 Needs macOS 14 or later and the Swift toolchain (Xcode or the Command Line Tools).
 
 ```bash
-./scripts/build-app.sh
-open "build/Clipboard Manager.app"
+./scripts/install.sh
 ```
+
+This builds the app, copies it to /Applications and starts it. To build without installing, run `./scripts/build-app.sh`; the app is written to `build/`.
 
 The clipboard icon appears in the menu bar. Open the history with ⇧⌘V.
 
-To paste straight into the app you were using when you press ⏎, allow Clipboard Manager in System Settings › Privacy & Security › Accessibility. Without it, ⏎ copies the item and you press ⌘V yourself.
+To paste straight into the app you were using when you press ⏎, allow Clipboard Manager in System Settings › Privacy & Security › Accessibility. Without it, ⏎ copies the item and you press ⌘V yourself. The app is signed locally, so after each rebuild macOS may ask for this permission again.
 
 ## Keyboard
 
@@ -46,6 +50,7 @@ To paste straight into the app you were using when you press ⏎, allow Clipboar
 ```bash
 swift run ClipCoreChecks                          # logic checks
 swift run ClipboardManager --snapshot /tmp/snaps  # render every screen to PNG
+swift scripts/make-icon.swift                     # redraw the app icon
 ```
 
 History is stored in `~/Library/Application Support/Clipboard Manager`. Set `CLIPBOARD_MANAGER_DATA` to use another folder.

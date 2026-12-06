@@ -95,6 +95,10 @@ struct SettingsScreen: View {
                         .toggleStyle(PillToggleStyle())
                 }
                 line
+                row("Show link titles and icons", subtitle: "Loads each copied link once") {
+                    Toggle("", isOn: $settings.fetchLinkPreviews).toggleStyle(PillToggleStyle())
+                }
+                line
                 row("Paste with ⏎", subtitle: Paster.canPaste ? "Allowed" : "Needs Accessibility access") {
                     if !Paster.canPaste {
                         Button("Allow") { Paster.requestAccess() }

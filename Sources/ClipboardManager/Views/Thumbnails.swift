@@ -50,13 +50,31 @@ final class Thumbnails: ObservableObject {
 struct ItemThumb: View {
     let item: ClipItem
     @EnvironmentObject private var store: ClipStore
+    @EnvironmentObject private var c: Controller
     @ObservedObject private var thumbnails = Thumbnails.shared
+    private var isSnapshot: Bool { c.isSnapshot }
 
     var body: some View {
         ZStack {
             switch item.kind {
             case .color:
                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(colorFromHex(item.text ?? "") ?? .gray)
+            case .image where item.isGIF && !isSnapshot:
+                if let url = store.imageURL(for: item) {
+                    AnimatedImage(url: url)
+                        .frame(width: 36, height: 36)
+                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                }
+            case .link:
+                if let url = store.faviconURL(for: item), let icon = NSImage(contentsOf: url) {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Theme.raised)
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.strokeSubtle))
+                        .overlay(Image(nsImage: icon).resizable().interpolation(.high).frame(width: 18, height: 18)
+                            .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous)))
+                } else {
+                    symbolTile("link")
+                }
             case .image, .file:
                 if let image = thumbnails.cached(item) {
                     Image(nsImage: image)
@@ -69,10 +87,17 @@ struct ItemThumb: View {
                 }
             case .text: symbolTile("text.alignleft")
             case .code: symbolTile("chevron.left.forwardslash.chevron.right")
-            case .link: symbolTile("link")
             }
         }
         .frame(width: 36, height: 36)
+        .overlay(alignment: .bottomTrailing) {
+            if item.isGIF {
+                Text("GIF").font(.system(size: 7, weight: .bold)).foregroundStyle(.white)
+                    .padding(.horizontal, 3).padding(.vertical, 1)
+                    .background(Color.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 3))
+                    .offset(x: 3, y: 3)
+            }
+        }
         .task(id: item.id) {
             if item.kind == .image || item.kind == .file { _ = await thumbnails.load(item, store: store) }
         }
@@ -84,4 +109,24 @@ struct ItemThumb: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.strokeSubtle))
             .overlay(Image(systemName: name).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textSecondary))
     }
+}
+
+/// Plays an animated GIF. SwiftUI's Image shows only the first frame.
+struct AnimatedImage: NSViewRepresentable {
+    let url: URL
+
+    func makeNSView(context: Context) -> NSImageView {
+        let view = NSImageView()
+        view.animates = true
+        view.imageScaling = .scaleProportionallyUpOrDown
+        view.imageAlignment = .alignCenter
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        view.wantsLayer = true
+        view.layer?.contentsGravity = .resizeAspectFill
+        view.image = NSImage(contentsOf: url)
+        return view
+    }
+
+    func updateNSView(_ view: NSImageView, context: Context) {}
 }

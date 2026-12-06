@@ -182,6 +182,7 @@ final class Controller: ObservableObject {
     func displayTitle(_ item: ClipItem) -> String {
         guard item.kind == .image else { return item.title }
         let time = item.createdAt.formatted(date: .omitted, time: .shortened)
+        if item.isGIF { return "GIF " + time }
         return (item.sourceBundleID == "com.apple.screencaptureui" ? "Screenshot " : "Image ") + time
     }
 
