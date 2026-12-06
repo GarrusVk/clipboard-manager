@@ -1,0 +1,200 @@
+import ClipCore
+import SwiftUI
+
+struct PanelView: View {
+    @EnvironmentObject private var c: Controller
+
+    var body: some View {
+        ZStack {
+            if c.isSnapshot { Theme.solidBackground } else { GlassBackground() }
+            Theme.glassTint
+            switch c.screen {
+            case .list: ListScreen()
+            case .settings: SettingsScreen()
+            }
+        }
+        .frame(width: Theme.panelWidth, height: Theme.panelHeight)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Theme.panelRadius, style: .continuous).strokeBorder(Theme.strokeStrong))
+    }
+}
+
+struct ListScreen: View {
+    @EnvironmentObject private var c: Controller
+    @EnvironmentObject private var store: ClipStore
+    @EnvironmentObject private var settings: AppSettings
+    @FocusState private var searchFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            searchBar
+            if !store.items.isEmpty { filters }
+            Divider1()
+            if store.items.isEmpty {
+                EmptyStateView()
+            } else if c.visibleItems.isEmpty {
+                Text("No matches").font(.system(size: 13)).foregroundStyle(Theme.textTertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                history
+            }
+            if let title = c.toastTitle { toast(title) }
+            if c.needsAccessibility { accessibilityBanner }
+            Divider1()
+            footer
+        }
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.system(size: 14)).foregroundStyle(c.query.isEmpty ? Theme.textTertiary : Theme.textSecondary)
+            TextField("Search clipboard", text: $c.query)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .foregroundStyle(Theme.textPrimary)
+                .focused($searchFocused)
+            Text(c.query.isEmpty ? settings.hotKey.symbols.joined() : "esc")
+                .font(Theme.label(11))
+                .foregroundStyle(Theme.textSecondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .background(Theme.selected, in: RoundedRectangle(cornerRadius: 5))
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 12)
+        .onAppear { searchFocused = true }
+        .onChange(of: c.openCount) { searchFocused = true }
+    }
+
+    private var filters: some View {
+        let matching = History.filtered(store.items, filter: .all, query: c.query)
+        return HStack(spacing: 6) {
+            ForEach(ClipFilter.allCases) { f in
+                let count = c.query.isEmpty ? nil : matching.filter { f.matches($0.kind) }.count
+                if f == .all || count != 0 {
+                    Chip(title: f.title, count: count, selected: c.filter == f) { c.filter = f }
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 10)
+    }
+
+    private var history: some View {
+        let sections = c.sections
+        let content = LazyVStack(alignment: .leading, spacing: 2) {
+            ForEach(sections) { section in
+                HStack {
+                    SectionLabel(title: section.title)
+                    Spacer()
+                    if section.id == "pinned" { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Theme.accent) }
+                }
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
+                .padding(.bottom, 4)
+                ForEach(section.items) { item in RowView(item: item).id(item.id) }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+
+        return Group {
+            if c.isSnapshot {
+                content.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView { content }
+                        .scrollIndicators(.never)
+                        .onChange(of: c.selectedID) { _, id in
+                            if let id { withAnimation(.easeOut(duration: 0.12)) { proxy.scrollTo(id) } }
+                        }
+                }
+            }
+        }
+    }
+
+    private func toast(_ title: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.textTertiary)
+            Text("Deleted “\(title)”").font(.system(size: 12)).foregroundStyle(Theme.textSecondary).lineLimit(1)
+            Spacer(minLength: 6)
+            Button { c.undoDelete() } label: {
+                HStack(spacing: 6) {
+                    Text("Undo").font(.system(size: 12, weight: .semibold))
+                    Text("⌘Z").font(.system(size: 11))
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(Theme.accentSoft, in: RoundedRectangle(cornerRadius: 7))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.strokeStrong))
+        .padding(10)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    private var accessibilityBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "hand.raised").font(.system(size: 12)).foregroundStyle(Theme.accent)
+            Text("Copied. Allow Accessibility so ⏎ pastes for you.").font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+            Spacer(minLength: 6)
+            Button("Allow") { Paster.requestAccess() }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(Theme.accentSoft)
+    }
+
+    private var footer: some View {
+        let days = settings.retentionDays
+        return HStack(spacing: 10) {
+            DayMeter(counts: History.dailyCounts(store.items, days: days))
+            Text("\(days) \(days == 1 ? "day" : "days") · \(store.items.count) items")
+                .font(Theme.label(11))
+                .foregroundStyle(Theme.textTertiary)
+            Spacer()
+            Button { c.screen = .settings } label: {
+                Image(systemName: "gearshape").font(.system(size: 13)).foregroundStyle(Theme.textTertiary)
+            }
+            .buttonStyle(.plain)
+            .help("Settings  ⌘,")
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+struct EmptyStateView: View {
+    @EnvironmentObject private var settings: AppSettings
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            PixelClipboard()
+            Text("Nothing copied yet").font(.system(size: 16, weight: .semibold)).foregroundStyle(Theme.textPrimary).padding(.top, 6)
+            Text("Copy text, screenshots, links or files and they show up here. Everything is kept for \(settings.retentionDays) \(settings.retentionDays == 1 ? "day" : "days").")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .frame(width: 280)
+            HStack(spacing: 6) {
+                Text("Open anytime with").font(.system(size: 12)).foregroundStyle(Theme.textTertiary)
+                ForEach(settings.hotKey.symbols, id: \.self) { Keycap(label: $0) }
+            }
+            .padding(.top, 8)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+}

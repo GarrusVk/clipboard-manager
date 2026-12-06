@@ -1,0 +1,203 @@
+import AppKit
+import ClipCore
+import SwiftUI
+
+/// UI state for the dropdown and the actions behind every key and click.
+@MainActor
+final class Controller: ObservableObject {
+    enum Screen { case list, settings }
+
+    let store: ClipStore
+    let settings: AppSettings
+    /// Set by the app: hides the panel.
+    var hidePanel: () -> Void = {}
+    /// Set by the app: called before writing to the pasteboard so the watcher skips our own copy.
+    var willWritePasteboard: () -> Void = {}
+    /// Set by the app: re-registers the global shortcut.
+    var hotKeyChanged: () -> Void = {}
+    /// True when rendering static snapshots, where AppKit-backed views are unavailable.
+    var isSnapshot = false
+
+    @Published var query = "" { didSet { selectFirst() } }
+    @Published var filter: ClipFilter = .all { didSet { selectFirst() } }
+    @Published var selectedID: UUID?
+    @Published var hoveredID: UUID?
+    @Published var screen: Screen = .list
+    @Published var toastTitle: String?
+    @Published var recordingShortcut = false
+    @Published var needsAccessibility = false
+    /// Bumped on every open so the search field can take focus again.
+    @Published var openCount = 0
+
+    private var toastTask: Task<Void, Never>?
+
+    init(store: ClipStore, settings: AppSettings) {
+        self.store = store
+        self.settings = settings
+    }
+
+    // MARK: Derived
+
+    var sections: [DaySection] { History.sections(History.filtered(store.items, filter: filter, query: query)) }
+    var visibleItems: [ClipItem] { sections.flatMap(\.items) }
+    var selectedItem: ClipItem? { visibleItems.first { $0.id == selectedID } }
+
+    func shortcutIndex(of item: ClipItem) -> Int? {
+        guard let i = visibleItems.firstIndex(where: { $0.id == item.id }), i < 9 else { return nil }
+        return i
+    }
+
+    // MARK: Lifecycle
+
+    func prepareForOpen() {
+        query = ""
+        filter = .all
+        screen = .list
+        hoveredID = nil
+        recordingShortcut = false
+        needsAccessibility = !Paster.canPaste && needsAccessibility
+        selectFirst()
+        openCount += 1
+    }
+
+    private func selectFirst() { selectedID = visibleItems.first?.id }
+
+    // MARK: Actions
+
+    func move(_ delta: Int) {
+        let items = visibleItems
+        guard !items.isEmpty else { return }
+        let current = items.firstIndex { $0.id == selectedID } ?? -1
+        selectedID = items[max(0, min(items.count - 1, current + delta))].id
+    }
+
+    func paste(_ item: ClipItem, plainText: Bool = false) {
+        willWritePasteboard()
+        Paster.write(item, plainText: plainText, store: store)
+        willWritePasteboard()
+        store.bump(item.id)
+        hidePanel()
+        if Paster.canPaste {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { Paster.pressPaste() }
+        } else {
+            // The item is on the clipboard; the user presses ⌘V. Offer to enable auto-paste next time.
+            needsAccessibility = true
+        }
+    }
+
+    func delete(_ item: ClipItem) {
+        let items = visibleItems
+        if selectedID == item.id, let i = items.firstIndex(where: { $0.id == item.id }) {
+            selectedID = i + 1 < items.count ? items[i + 1].id : (i > 0 ? items[i - 1].id : nil)
+        }
+        store.delete(item.id)
+        toastTitle = item.kind == .image ? displayTitle(item) : item.title
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled else { return }
+            self?.store.commitDelete()
+            self?.toastTitle = nil
+        }
+    }
+
+    func undoDelete() {
+        guard let item = store.lastDeleted else { return }
+        toastTask?.cancel()
+        store.undoDelete()
+        toastTitle = nil
+        selectedID = item.id
+    }
+
+    func togglePin(_ item: ClipItem) { store.togglePin(item.id) }
+
+    func clearHistory() {
+        toastTask?.cancel()
+        toastTitle = nil
+        store.clearAll(keepPinned: true)
+        screen = .list
+        selectFirst()
+    }
+
+    func setHotKey(_ combo: KeyCombo) {
+        settings.hotKey = combo
+        recordingShortcut = false
+        hotKeyChanged()
+    }
+
+    // MARK: Keyboard
+
+    /// Handles a key press while the panel is open. Returns true when the key was used.
+    func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let cmd = flags.contains(.command)
+        let option = flags.contains(.option)
+
+        if recordingShortcut { return recordShortcut(event, flags: flags) }
+
+        if event.keyCode == 53 { // esc
+            if screen == .settings { screen = .list } else if !query.isEmpty { query = "" } else { hidePanel() }
+            return true
+        }
+        if cmd && event.keyCode == 43 { screen = screen == .list ? .settings : .list; return true } // ⌘,
+        guard screen == .list else { return false }
+
+        switch event.keyCode {
+        case 125: move(1); return true // ↓
+        case 126: move(-1); return true // ↑
+        case 36, 76: // return
+            if let item = selectedItem { paste(item, plainText: option) }
+            return true
+        case 51 where cmd || query.isEmpty: // ⌫
+            if let item = selectedItem { delete(item) }
+            return true
+        case 35 where cmd: // ⌘P
+            if let item = selectedItem { togglePin(item) }
+            return true
+        case 6 where cmd && store.lastDeleted != nil: // ⌘Z
+            undoDelete()
+            return true
+        default:
+            let digits: [UInt16: Int] = [18: 0, 19: 1, 20: 2, 21: 3, 23: 4, 22: 5, 26: 6, 28: 7, 25: 8]
+            if cmd, let n = digits[event.keyCode] {
+                let items = visibleItems
+                if n < items.count { paste(items[n], plainText: option) }
+                return true
+            }
+            return false
+        }
+    }
+
+    private func recordShortcut(_ event: NSEvent, flags: NSEvent.ModifierFlags) -> Bool {
+        if event.keyCode == 53 { recordingShortcut = false; return true }
+        let mods = flags.intersection([.command, .option, .control, .shift])
+        guard !mods.intersection([.command, .option, .control]).isEmpty else { return true }
+        let label = event.keyCode == 49 ? "Space" : (event.charactersIgnoringModifiers ?? "?").uppercased()
+        setHotKey(KeyCombo(keyCode: UInt32(event.keyCode), modifiers: mods.rawValue, keyLabel: label))
+        return true
+    }
+
+    // MARK: Text
+
+    func displayTitle(_ item: ClipItem) -> String {
+        guard item.kind == .image else { return item.title }
+        let time = item.createdAt.formatted(date: .omitted, time: .shortened)
+        return (item.sourceBundleID == "com.apple.screencaptureui" ? "Screenshot " : "Image ") + time
+    }
+
+    func meta(_ item: ClipItem) -> String {
+        var parts: [String] = []
+        switch item.kind {
+        case .link:
+            if let host = URL(string: item.text ?? "")?.host() { parts.append(host.replacingOccurrences(of: "www.", with: "")) }
+        case .image:
+            if let w = item.pixelWidth, let h = item.pixelHeight { parts.append("\(w)×\(h)") }
+        case .file:
+            if let b = item.byteCount { parts.append(ByteCountFormatter.string(fromByteCount: Int64(b), countStyle: .file)) }
+        default: break
+        }
+        if let source = item.sourceName { parts.append(source) }
+        parts.append(item.pinned ? "pinned" : History.timeLabel(item.createdAt))
+        return parts.joined(separator: " · ")
+    }
+}

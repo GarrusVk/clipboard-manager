@@ -1,0 +1,151 @@
+import AppKit
+import ClipCore
+import Combine
+import SwiftUI
+
+@main
+enum Main {
+    @MainActor static func main() {
+        if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
+            Snapshot.render(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+            return
+        }
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
+    }
+}
+
+enum AppPaths {
+    /// Where history is stored. CLIPBOARD_MANAGER_DATA overrides it, for testing.
+    static var support: URL {
+        if let override = ProcessInfo.processInfo.environment["CLIPBOARD_MANAGER_DATA"] {
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Clipboard Manager", isDirectory: true)
+    }
+}
+
+/// A borderless panel that takes keyboard focus without activating the app,
+/// so the app you were using stays in front and receives the paste.
+final class ClipPanel: NSPanel {
+    init(contentView: NSView) {
+        super.init(
+            contentRect: NSRect(x: 0, y: 0, width: Theme.panelWidth, height: Theme.panelHeight),
+            styleMask: [.nonactivatingPanel, .borderless],
+            backing: .buffered,
+            defer: false
+        )
+        isFloatingPanel = true
+        level = .popUpMenu
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        backgroundColor = .clear
+        isOpaque = false
+        hasShadow = true
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+        self.contentView = contentView
+    }
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let settings = AppSettings()
+    private lazy var store = ClipStore(directory: AppPaths.support)
+    private lazy var controller = Controller(store: store, settings: settings)
+    private var watcher: PasteboardWatcher!
+    private var statusItem: NSStatusItem!
+    private var panel: ClipPanel!
+    private var hotKey: HotKey?
+    private var keyMonitor: Any?
+    private var pruneTimer: Timer?
+    private var cancellables: Set<AnyCancellable> = []
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        store.load()
+        store.prune(days: settings.retentionDays)
+
+        watcher = PasteboardWatcher(store: store, settings: settings)
+        watcher.start()
+
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let button = statusItem.button {
+            button.image = NSImage(systemSymbolName: "list.clipboard", accessibilityDescription: "Clipboard history")
+            button.target = self
+            button.action = #selector(togglePanel)
+        }
+
+        let root = PanelView()
+            .environmentObject(controller)
+            .environmentObject(store)
+            .environmentObject(settings)
+        let hosting = NSHostingView(rootView: root)
+        hosting.frame = NSRect(x: 0, y: 0, width: Theme.panelWidth, height: Theme.panelHeight)
+        panel = ClipPanel(contentView: hosting)
+        panel.delegate = self
+
+        controller.hidePanel = { [weak self] in self?.hidePanel() }
+        controller.willWritePasteboard = { [weak self] in self?.watcher.ignoreCurrentContents() }
+        controller.hotKeyChanged = { [weak self] in self?.registerHotKey() }
+        registerHotKey()
+
+        settings.$retentionDays.dropFirst().sink { [weak self] days in self?.store.prune(days: days) }.store(in: &cancellables)
+        pruneTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self.map { $0.store.prune(days: $0.settings.retentionDays) } }
+        }
+
+        if CommandLine.arguments.contains("--open") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.showPanel() }
+        }
+    }
+
+    private func registerHotKey() {
+        hotKey = nil
+        hotKey = HotKey(combo: settings.hotKey) { [weak self] in
+            MainActor.assumeIsolated { self?.togglePanel() }
+        }
+    }
+
+    @objc private func togglePanel() {
+        panel.isVisible ? hidePanel() : showPanel()
+    }
+
+    private func showPanel() {
+        guard let button = statusItem.button else { return }
+        let screen = button.window?.screen ?? NSScreen.main
+        let visible = screen?.visibleFrame ?? .zero
+        var anchor = button.window.map { $0.convertToScreen(button.convert(button.bounds, to: nil)) } ?? .zero
+        // Right after launch, or when the icon is hidden behind the notch, the button may not be in the menu bar yet.
+        if anchor.width == 0 || anchor.minY < visible.maxY - 4 {
+            anchor = NSRect(x: visible.maxX - Theme.panelWidth / 2 - 8, y: visible.maxY, width: 0, height: 0)
+        }
+        let x = min(max(anchor.midX - Theme.panelWidth / 2, visible.minX + 8), visible.maxX - Theme.panelWidth - 8)
+        panel.setFrameTopLeftPoint(NSPoint(x: x, y: anchor.minY - 6))
+        controller.prepareForOpen()
+        panel.makeKeyAndOrderFront(nil)
+        button.highlight(true)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, self.panel.isKeyWindow else { return event }
+            return self.controller.handleKey(event) ? nil : event
+        }
+    }
+
+    private func hidePanel() {
+        guard panel.isVisible else { return }
+        panel.orderOut(nil)
+        statusItem.button?.highlight(false)
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        controller.recordingShortcut = false
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        hidePanel()
+    }
+}

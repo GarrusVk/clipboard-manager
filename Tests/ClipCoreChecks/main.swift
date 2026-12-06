@@ -1,0 +1,169 @@
+import Foundation
+import ClipCore
+
+struct ClassifierTests {
+    func hexColors() {
+        expect(Classifier.kind(forText: "#3D8BFF", sourceBundleID: nil) == .color)
+        expect(Classifier.kind(forText: "  #fff \n", sourceBundleID: nil) == .color)
+        expect(Classifier.kind(forText: "3D8BFF", sourceBundleID: nil) == .text)
+        expect(Classifier.kind(forText: "#12345", sourceBundleID: nil) == .text)
+    }
+
+    func links() {
+        expect(Classifier.kind(forText: "https://www.inspora.design/posts/x", sourceBundleID: nil) == .link)
+        expect(Classifier.kind(forText: "see https://a.com now", sourceBundleID: nil) == .text)
+        expect(Classifier.kind(forText: "ftp://a.com", sourceBundleID: nil) == .text)
+    }
+
+    func code() {
+        expect(Classifier.kind(forText: "git push -u origin main", sourceBundleID: "com.apple.Terminal") == .code)
+        expect(Classifier.kind(forText: "func a() {\n  return 1;\n}", sourceBundleID: nil) == .code)
+        expect(Classifier.kind(forText: "Meeting moved to 3:30, same room", sourceBundleID: "com.apple.MobileSMS") == .text)
+    }
+
+    func passwordManagersAreSkipped() {
+        expect(Classifier.shouldSkip(types: ["public.utf8-plain-text", "org.nspasteboard.ConcealedType"]))
+        expect(!Classifier.shouldSkip(types: ["public.utf8-plain-text"]))
+    }
+}
+
+struct HistoryTests {
+    let cal: Calendar = {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = TimeZone(identifier: "UTC")!
+        return c
+    }()
+    // Saturday 5 Dec 2026, 22:00 UTC
+    let now = Date(timeIntervalSince1970: 1_796_508_000)
+
+    func item(_ text: String, hoursAgo: Double, pinned: Bool = false, kind: ClipKind = .text) -> ClipItem {
+        ClipItem(kind: kind, text: text, createdAt: now.addingTimeInterval(-hoursAgo * 3600), pinned: pinned, signature: text)
+    }
+
+    func groupsPinnedThenByDay() {
+        let items = [item("a", hoursAgo: 1), item("b", hoursAgo: 30), item("p", hoursAgo: 100, pinned: true), item("c", hoursAgo: 60)]
+        let sections = History.sections(items, now: now, calendar: cal)
+        expect(sections.map(\.title) == ["Pinned", "Today", "Yesterday", "Thursday"])
+        expect(sections[0].items.map(\.text) == ["p"])
+    }
+
+    func filterAndSearch() {
+        let items = [item("Invoice due", hoursAgo: 1), item("#3D8BFF", hoursAgo: 2, kind: .color), item("https://a.com", hoursAgo: 3, kind: .link)]
+        expect(History.filtered(items, filter: .all, query: "invoice").count == 1)
+        expect(History.filtered(items, filter: .text, query: "").count == 2)
+        expect(History.filtered(items, filter: .links, query: "").count == 1)
+    }
+
+    func dailyCountsEndWithToday() {
+        let items = [item("a", hoursAgo: 1), item("b", hoursAgo: 2), item("c", hoursAgo: 26), item("old", hoursAgo: 24 * 9)]
+        expect(History.dailyCounts(items, days: 7, now: now, calendar: cal) == [0, 0, 0, 0, 0, 1, 2])
+    }
+
+    func expiredSkipsPinned() {
+        let items = [item("new", hoursAgo: 1), item("old", hoursAgo: 24 * 8), item("oldPinned", hoursAgo: 24 * 8, pinned: true)]
+        expect(History.expired(items, days: 7, now: now).map(\.text) == ["old"])
+    }
+
+    func timeLabels() {
+        expect(History.timeLabel(now.addingTimeInterval(-20), now: now, calendar: cal) == "now")
+        expect(History.timeLabel(now.addingTimeInterval(-600), now: now, calendar: cal) == "10 min")
+        expect(History.timeLabel(now.addingTimeInterval(-3 * 3600), now: now, calendar: cal) == "3 h")
+    }
+}
+
+@MainActor struct StoreTests {
+    func makeStore() -> ClipStore {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        return ClipStore(directory: dir)
+    }
+
+    func duplicatesMoveToTop() {
+        let s = makeStore()
+        s.add(ClipItem(kind: .text, text: "a", signature: "a"))
+        s.add(ClipItem(kind: .text, text: "b", signature: "b"))
+        s.add(ClipItem(kind: .text, text: "a", signature: "a"))
+        expect(s.items.map(\.text) == ["a", "b"])
+    }
+
+    func deleteAndUndoRestorePosition() {
+        let s = makeStore()
+        for t in ["c", "b", "a"] { s.add(ClipItem(kind: .text, text: t, signature: t)) }
+        let b = s.items[1].id
+        s.delete(b)
+        expect(s.items.map(\.text) == ["a", "c"])
+        s.undoDelete()
+        expect(s.items.map(\.text) == ["a", "b", "c"])
+    }
+
+    func persistsAcrossLoads() {
+        let s = makeStore()
+        s.add(ClipItem(kind: .link, text: "https://a.com", signature: "x"))
+        s.togglePin(s.items[0].id)
+        let reloaded = ClipStore(directory: s.directory)
+        reloaded.load()
+        expect(reloaded.items.count == 1)
+        expect(reloaded.items[0].pinned)
+    }
+
+    func clearAllKeepsPinned() {
+        let s = makeStore()
+        s.add(ClipItem(kind: .text, text: "a", signature: "a"))
+        s.add(ClipItem(kind: .text, text: "b", signature: "b"))
+        s.togglePin(s.items[0].id)
+        s.clearAll()
+        expect(s.items.map(\.text) == ["b"])
+    }
+
+    func pruneRemovesImageFiles() throws {
+        let s = makeStore()
+        let id = UUID()
+        let name = try s.storeFile(Data([1, 2, 3]), id: id, ext: "png")
+        s.add(ClipItem(id: id, kind: .image, imageName: name, createdAt: Date().addingTimeInterval(-9 * 86_400), signature: "img"))
+        s.prune(days: 7)
+        expect(s.items.isEmpty)
+        expect(!FileManager.default.fileExists(atPath: s.imagesDirectory.appendingPathComponent(name).path))
+    }
+}
+
+// MARK: - Runner (Swift Testing macros are unavailable with only the Command Line Tools)
+
+nonisolated(unsafe) var failures = 0
+nonisolated(unsafe) var checks = 0
+
+func expect(_ condition: @autoclosure () -> Bool, file: StaticString = #fileID, line: UInt = #line) {
+    checks += 1
+    if !condition() {
+        failures += 1
+        print("✗ \(file):\(line)")
+    }
+}
+
+@MainActor func run(_ name: String, _ body: () throws -> Void) {
+    let before = failures
+    do { try body() } catch { failures += 1; print("✗ \(name) threw \(error)") }
+    print(failures == before ? "✓ \(name)" : "✗ \(name)")
+}
+
+@MainActor func main() {
+    let c = ClassifierTests()
+    run("hexColors", c.hexColors)
+    run("links", c.links)
+    run("code", c.code)
+    run("passwordManagersAreSkipped", c.passwordManagersAreSkipped)
+    let h = HistoryTests()
+    run("groupsPinnedThenByDay", h.groupsPinnedThenByDay)
+    run("filterAndSearch", h.filterAndSearch)
+    run("dailyCountsEndWithToday", h.dailyCountsEndWithToday)
+    run("expiredSkipsPinned", h.expiredSkipsPinned)
+    run("timeLabels", h.timeLabels)
+    let s = StoreTests()
+    run("duplicatesMoveToTop", s.duplicatesMoveToTop)
+    run("deleteAndUndoRestorePosition", s.deleteAndUndoRestorePosition)
+    run("persistsAcrossLoads", s.persistsAcrossLoads)
+    run("clearAllKeepsPinned", s.clearAllKeepsPinned)
+    run("pruneRemovesImageFiles", s.pruneRemovesImageFiles)
+    print("\(checks) checks, \(failures) failed")
+    exit(failures == 0 ? 0 : 1)
+}
+
+MainActor.assumeIsolated { main() }

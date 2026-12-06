@@ -1,0 +1,86 @@
+import AppKit
+import ClipCore
+import CryptoKit
+
+/// Polls the general pasteboard and turns each new copy into a history item.
+@MainActor
+final class PasteboardWatcher {
+    private let pasteboard = NSPasteboard.general
+    private let store: ClipStore
+    private let settings: AppSettings
+    private var lastChangeCount: Int
+    private var timer: Timer?
+
+    init(store: ClipStore, settings: AppSettings) {
+        self.store = store
+        self.settings = settings
+        lastChangeCount = pasteboard.changeCount
+    }
+
+    func start() {
+        timer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.poll() }
+        }
+    }
+
+    /// Call after the app writes to the pasteboard itself, so that write is not recorded again.
+    func ignoreCurrentContents() {
+        lastChangeCount = pasteboard.changeCount
+    }
+
+    private func poll() {
+        guard pasteboard.changeCount != lastChangeCount else { return }
+        lastChangeCount = pasteboard.changeCount
+        let types = pasteboard.types?.map(\.rawValue) ?? []
+        // Password managers mark what they copy as concealed. Never store it.
+        guard !Classifier.shouldSkip(types: types) else { return }
+        let app = NSWorkspace.shared.frontmostApplication
+        if let item = capture(types: types, sourceID: app?.bundleIdentifier, sourceName: app?.localizedName) {
+            store.add(item)
+        }
+    }
+
+    private func capture(types: [String], sourceID: String?, sourceName: String?) -> ClipItem? {
+        // Files copied in Finder.
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            guard settings.keepFiles else { return nil }
+            let size = urls.compactMap { try? $0.resourceValues(forKeys: [.fileSizeKey]).fileSize }.reduce(0, +)
+            return ClipItem(kind: .file, fileURLs: urls, byteCount: size, sourceBundleID: sourceID, sourceName: sourceName,
+                            signature: "file:" + urls.map(\.path).joined(separator: "|"))
+        }
+
+        let string = pasteboard.string(forType: .string)
+        let trimmed = string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let hasImage = types.contains(NSPasteboard.PasteboardType.png.rawValue) || types.contains(NSPasteboard.PasteboardType.tiff.rawValue)
+        // Word processors attach an image of the text; only treat it as an image when there is no real text.
+        let isImage = hasImage && (trimmed.isEmpty || Classifier.isLink(trimmed))
+
+        if isImage, let png = pngData() {
+            guard settings.keepImages else { return nil }
+            let id = UUID()
+            guard let name = try? store.storeFile(png, id: id, ext: "png") else { return nil }
+            let rep = NSBitmapImageRep(data: png)
+            return ClipItem(id: id, kind: .image, imageName: name, pixelWidth: rep?.pixelsWide, pixelHeight: rep?.pixelsHigh,
+                            byteCount: png.count, sourceBundleID: sourceID, sourceName: sourceName,
+                            signature: "img:" + SHA256.hash(data: png).map { String(format: "%02x", $0) }.joined())
+        }
+
+        guard let string, !trimmed.isEmpty else { return nil }
+        let kind = Classifier.kind(forText: string, sourceBundleID: sourceID)
+        guard settings.keeps(kind) else { return nil }
+        let id = UUID()
+        var richName: String?
+        if kind == .text, let rtf = pasteboard.data(forType: .rtf) {
+            richName = try? store.storeFile(rtf, id: id, ext: "rtf")
+        }
+        let text = (kind == .link || kind == .color) ? trimmed : string
+        return ClipItem(id: id, kind: kind, text: text, richTextName: richName, byteCount: string.utf8.count,
+                        sourceBundleID: sourceID, sourceName: sourceName, signature: "txt:" + text)
+    }
+
+    private func pngData() -> Data? {
+        if let png = pasteboard.data(forType: .png) { return png }
+        guard let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
+    }
+}
