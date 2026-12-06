@@ -6,7 +6,7 @@ import QuartzCore
 /// panel is shown as soon as it lands.
 @MainActor
 enum Unfold {
-    static let duration: CFTimeInterval = 1.0
+    static let duration: CFTimeInterval = 1.4
     private static let strips = 3
     private static let layerName = "unfold"
 
