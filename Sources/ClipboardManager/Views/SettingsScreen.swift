@@ -57,7 +57,7 @@ struct SettingsScreen: View {
                         }
                     }
                     .padding(3)
-                    Text("Favorites are never removed.").font(.system(size: 11)).foregroundStyle(Theme.textTertiary).padding(.horizontal, 6)
+                    Text("Pinned items and favorites are never removed.").font(.system(size: 11)).foregroundStyle(Theme.textTertiary).padding(.horizontal, 6)
                 }
                 .padding(10)
             }
@@ -92,6 +92,7 @@ struct SettingsScreen: View {
                             .controlSize(.small)
                         Image(systemName: "photo").font(.system(size: 15)).foregroundStyle(Theme.textTertiary)
                     }
+                    magnificationPreview
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -137,13 +138,40 @@ struct SettingsScreen: View {
                 HStack {
                     SectionLabel(title: "Clear history")
                     Spacer()
-                    Text("Favorites stay").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
+                    Text("Pinned items and favorites stay").font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
                 }
                 HoldToClearButton(count: store.items.filter { !$0.pinned }.count) { c.clearHistory() }
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
+    }
+
+    /// A sample row at the chosen size, using the newest image you copied when there is one.
+    private var magnificationPreview: some View {
+        let sample = store.items.first { $0.kind == .image } ?? store.items.first
+        let m = settings.magnification
+        let size = 36 * max(m, 1)
+        return HStack(alignment: .top, spacing: 12) {
+            if let sample {
+                ItemThumb(item: sample, size: size)
+            } else {
+                RoundedRectangle(cornerRadius: min(8 * size / 36, 14), style: .continuous)
+                    .fill(LinearGradient(colors: [Theme.accent, Theme.accent.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: size, height: size)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Preview").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.textPrimary)
+                Text(m < 1.05 ? "Items stay the same size" : "How a hovered item looks")
+                    .font(.system(size: 11)).foregroundStyle(Theme.textTertiary)
+            }
+            .padding(.top, 2)
+            Spacer()
+        }
+        .padding(8)
+        .background(Theme.selected, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .animation(.spring(response: 0.25, dampingFraction: 0.8), value: m)
+        .padding(.top, 4)
     }
 
     private var line: some View { Rectangle().fill(Theme.strokeSubtle).frame(height: 1) }

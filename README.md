@@ -11,7 +11,7 @@ Press a shortcut, find something you copied earlier this week, and paste it agai
 - Keeps text, images and screenshots, animated GIFs, links, files and colors
 - Shows each link's page title and site icon, and plays GIFs from Tenor or Giphy links
 - Hover an item to magnify it (adjustable in Settings)
-- History for the last 7 days (adjustable), with favorites that never expire
+- History for the last 7 days (adjustable), pinned items and favorites that never expire
 - Search across everything you copied
 - Delete single items with undo, or hold to clear all history
 - Never saves passwords copied from password managers
@@ -41,7 +41,9 @@ To paste straight into the app you were using when you press ⏎, allow Clipboar
 | ⏎ | Paste |
 | ⌥⏎ | Paste as plain text |
 | ⌘1 to ⌘9 | Paste that item |
+| ⌘P | Pin or unpin |
 | ⌘D | Add to or remove from Favorites |
+| ⇥ | Switch between History and Favorites |
 | ⌫ | Delete the selected item (when the search is empty) |
 | ⌘Z | Undo the last delete |
 | ⌘, | Settings |

@@ -90,6 +90,12 @@ public final class ClipStore: ObservableObject {
         save()
     }
 
+    public func toggleFavorite(_ id: UUID) {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
+        items[i].favorite.toggle()
+        save()
+    }
+
     /// Removes one item. Its image file stays on disk until the deletion can no longer be undone.
     public func delete(_ id: UUID) {
         guard let i = items.firstIndex(where: { $0.id == id }) else { return }
@@ -114,9 +120,10 @@ public final class ClipStore: ObservableObject {
 
     public func clearAll(keepPinned: Bool = true) {
         commitDelete()
-        let removed = items.filter { !keepPinned || !$0.pinned }
-        removed.forEach(removeImageFile)
-        items.removeAll { !keepPinned || !$0.pinned }
+        // Favorites always stay.
+        let goes: (ClipItem) -> Bool = { !$0.favorite && (!keepPinned || !$0.pinned) }
+        items.filter(goes).forEach(removeImageFile)
+        items.removeAll(where: goes)
         save()
     }
 

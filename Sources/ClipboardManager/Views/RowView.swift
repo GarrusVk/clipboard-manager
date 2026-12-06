@@ -23,10 +23,15 @@ struct RowView: View {
                     .font(.system(size: 13, weight: .medium, design: monospaced ? .monospaced : .default))
                     .foregroundStyle(Theme.textPrimary)
                     .lineLimit(showsMoreText ? 4 : 1)
-                Text(c.meta(item))
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.textTertiary)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    if item.favorite && c.tab == .history {
+                        Image(systemName: "star.fill").font(.system(size: 8)).foregroundStyle(Theme.accent)
+                    }
+                    Text(c.meta(item))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.textTertiary)
+                        .lineLimit(1)
+                }
             }
             Spacer(minLength: 8)
             trailing
@@ -48,7 +53,8 @@ struct RowView: View {
                 Paster.write(item, plainText: false, store: c.store)
                 c.willWritePasteboard()
             }
-            Button(item.pinned ? "Remove from Favorites" : "Add to Favorites") { c.togglePin(item) }
+            Button(item.pinned ? "Unpin" : "Pin") { c.togglePin(item) }
+            Button(item.favorite ? "Remove from Favorites" : "Add to Favorites") { c.toggleFavorite(item) }
             if item.kind == .link, let url = URL(string: item.text ?? "") {
                 Button("Open link") { NSWorkspace.shared.open(url) }
             }
@@ -63,7 +69,8 @@ struct RowView: View {
     @ViewBuilder private var trailing: some View {
         if hovered {
             HStack(spacing: 4) {
-                iconButton(item.pinned ? "star.fill" : "star", tint: item.pinned ? Theme.accent : Theme.textSecondary, fill: Theme.selected, help: item.pinned ? "Remove from Favorites  ⌘D" : "Add to Favorites  ⌘D") { c.togglePin(item) }
+                iconButton(item.pinned ? "pin.slash" : "pin", tint: Theme.textSecondary, fill: Theme.selected, help: item.pinned ? "Unpin  ⌘P" : "Pin  ⌘P") { c.togglePin(item) }
+                iconButton(item.favorite ? "star.fill" : "star", tint: item.favorite ? Theme.accent : Theme.textSecondary, fill: Theme.selected, help: item.favorite ? "Remove from Favorites  ⌘D" : "Add to Favorites  ⌘D") { c.toggleFavorite(item) }
                 iconButton("trash", tint: Theme.danger, fill: Theme.dangerSoft, help: "Delete  ⌫") { c.delete(item) }
             }
         } else if selected {

@@ -4,6 +4,12 @@ public struct DaySection: Identifiable, Equatable, Sendable {
     public let id: String
     public let title: String
     public let items: [ClipItem]
+
+    public init(id: String, title: String, items: [ClipItem]) {
+        self.id = id
+        self.title = title
+        self.items = items
+    }
 }
 
 /// Pure functions over the history list: grouping, search, retention.
@@ -15,11 +21,11 @@ public enum History {
         }
     }
 
-    /// Favorites first, then one section per day, newest first.
+    /// Pinned items first, then one section per day, newest first.
     public static func sections(_ items: [ClipItem], now: Date = Date(), calendar: Calendar = .current) -> [DaySection] {
         var result: [DaySection] = []
         let pinned = items.filter(\.pinned)
-        if !pinned.isEmpty { result.append(DaySection(id: "pinned", title: "Favorites", items: pinned)) }
+        if !pinned.isEmpty { result.append(DaySection(id: "pinned", title: "Pinned", items: pinned)) }
         var order: [Date] = []
         var byDay: [Date: [ClipItem]] = [:]
         for item in items where !item.pinned {
@@ -55,10 +61,10 @@ public enum History {
         return counts
     }
 
-    /// Items older than the retention window, except favorites.
+    /// Items older than the retention window, except pinned items and favorites.
     public static func expired(_ items: [ClipItem], days: Int, now: Date = Date()) -> [ClipItem] {
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400)
-        return items.filter { !$0.pinned && $0.createdAt < cutoff }
+        return items.filter { !$0.pinned && !$0.favorite && $0.createdAt < cutoff }
     }
 
     /// Short time label: "now", "12 min", "3 h" today, otherwise "21:40".

@@ -43,7 +43,7 @@ struct HistoryTests {
     func groupsPinnedThenByDay() {
         let items = [item("a", hoursAgo: 1), item("b", hoursAgo: 30), item("p", hoursAgo: 100, pinned: true), item("c", hoursAgo: 60)]
         let sections = History.sections(items, now: now, calendar: cal)
-        expect(sections.map(\.title) == ["Favorites", "Today", "Yesterday", "Thursday"])
+        expect(sections.map(\.title) == ["Pinned", "Today", "Yesterday", "Thursday"])
         expect(sections[0].items.map(\.text) == ["p"])
     }
 
@@ -113,9 +113,19 @@ struct HistoryTests {
         expect(History.filtered(s.items, filter: .all, query: "inspiration").count == 1)
     }
 
-    func favoritesFilter() {
-        let items = [ClipItem(kind: .text, text: "a", pinned: true, signature: "a"), ClipItem(kind: .text, text: "b", signature: "b")]
-        expect(History.filtered(items, filter: .favorites, query: "").map(\.text) == ["a"])
+    func favoritesNeverExpireOrClear() {
+        let s = makeStore()
+        let old = Date().addingTimeInterval(-86_400 * 30)
+        s.add(ClipItem(kind: .text, text: "fav", createdAt: old, favorite: true, signature: "fav"))
+        s.add(ClipItem(kind: .text, text: "old", createdAt: old, signature: "old"))
+        s.prune(days: 7)
+        expect(s.items.map(\.text) == ["fav"])
+        s.clearAll()
+        expect(s.items.map(\.text) == ["fav"])
+        // History saved before favorites existed still loads.
+        let legacy = #"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","kind":"text","text":"x","createdAt":"2026-12-01T10:00:00Z","pinned":false,"signature":"x"}"#
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        expect((try? decoder.decode(ClipItem.self, from: Data(legacy.utf8)))?.favorite == false)
     }
 
     func gifDetection() {
@@ -182,7 +192,7 @@ func expect(_ condition: @autoclosure () -> Bool, file: StaticString = #fileID, 
     run("clearAllKeepsPinned", s.clearAllKeepsPinned)
     run("linkTitleIsUsedAndSearchable", s.linkTitleIsUsedAndSearchable)
     run("gifDetection", s.gifDetection)
-    run("favoritesFilter", s.favoritesFilter)
+    run("favoritesNeverExpireOrClear", s.favoritesNeverExpireOrClear)
     run("pruneRemovesImageFiles", s.pruneRemovesImageFiles)
     print("\(checks) checks, \(failures) failed")
     exit(failures == 0 ? 0 : 1)

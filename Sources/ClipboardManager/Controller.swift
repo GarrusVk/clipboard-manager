@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class Controller: ObservableObject {
     enum Screen { case list, settings }
+    enum Tab { case history, favorites }
 
     let store: ClipStore
     let settings: AppSettings
@@ -20,6 +21,7 @@ final class Controller: ObservableObject {
 
     @Published var query = "" { didSet { selectFirst() } }
     @Published var filter: ClipFilter = .all { didSet { selectFirst() } }
+    @Published var tab: Tab = .history { didSet { selectFirst() } }
     @Published var selectedID: UUID?
     @Published var hoveredID: UUID?
     @Published var screen: Screen = .list
@@ -38,7 +40,15 @@ final class Controller: ObservableObject {
 
     // MARK: Derived
 
-    var sections: [DaySection] { History.sections(History.filtered(store.items, filter: filter, query: query)) }
+    var sections: [DaySection] {
+        let matching = History.filtered(store.items, filter: filter, query: query)
+        switch tab {
+        case .history: return History.sections(matching)
+        case .favorites:
+            let favorites = matching.filter(\.favorite)
+            return favorites.isEmpty ? [] : [DaySection(id: "favorites", title: "Favorites", items: favorites)]
+        }
+    }
     var visibleItems: [ClipItem] { sections.flatMap(\.items) }
     var selectedItem: ClipItem? { visibleItems.first { $0.id == selectedID } }
 
@@ -52,6 +62,7 @@ final class Controller: ObservableObject {
     func prepareForOpen() {
         query = ""
         filter = .all
+        tab = .history
         screen = .list
         hoveredID = nil
         recordingShortcut = false
@@ -110,6 +121,7 @@ final class Controller: ObservableObject {
     }
 
     func togglePin(_ item: ClipItem) { store.togglePin(item.id) }
+    func toggleFavorite(_ item: ClipItem) { store.toggleFavorite(item.id) }
 
     func clearHistory() {
         toastTask?.cancel()
@@ -151,8 +163,14 @@ final class Controller: ObservableObject {
         case 51 where cmd || query.isEmpty: // ⌫
             if let item = selectedItem { delete(item) }
             return true
-        case 2 where cmd, 35 where cmd: // ⌘D (⌘P still works)
+        case 35 where cmd: // ⌘P
             if let item = selectedItem { togglePin(item) }
+            return true
+        case 2 where cmd: // ⌘D
+            if let item = selectedItem { toggleFavorite(item) }
+            return true
+        case 48: // tab switches between History and Favorites
+            tab = tab == .history ? .favorites : .history
             return true
         case 6 where cmd && store.lastDeleted != nil: // ⌘Z
             undoDelete()

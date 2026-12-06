@@ -28,6 +28,13 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
     public var sourceName: String?
     public var createdAt: Date
     public var pinned: Bool
+    /// Stored as optional so history saved before favorites existed still loads.
+    private var favorited: Bool?
+    /// Favorites live in their own tab and never expire.
+    public var favorite: Bool {
+        get { favorited ?? false }
+        set { favorited = newValue ? true : nil }
+    }
     /// Identifies identical content so copying the same thing twice moves it to the top.
     public var signature: String
 
@@ -48,6 +55,7 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
         sourceName: String? = nil,
         createdAt: Date = Date(),
         pinned: Bool = false,
+        favorite: Bool = false,
         signature: String
     ) {
         self.id = id
@@ -66,6 +74,7 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
         self.sourceName = sourceName
         self.createdAt = createdAt
         self.pinned = pinned
+        self.favorited = favorite ? true : nil
         self.signature = signature
     }
 
@@ -100,14 +109,13 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
 }
 
 public enum ClipFilter: String, CaseIterable, Identifiable, Sendable {
-    case all, favorites, text, images, links, files
+    case all, text, images, links, files
 
     public var id: String { rawValue }
 
     public var title: String {
         switch self {
         case .all: "All"
-        case .favorites: "Favorites"
         case .text: "Text"
         case .images: "Images"
         case .links: "Links"
@@ -119,7 +127,6 @@ public enum ClipFilter: String, CaseIterable, Identifiable, Sendable {
         let kind = item.kind
         switch self {
         case .all: return true
-        case .favorites: return item.pinned
         case .text: return kind == .text || kind == .code || kind == .color
         case .images: return kind == .image
         case .links: return kind == .link

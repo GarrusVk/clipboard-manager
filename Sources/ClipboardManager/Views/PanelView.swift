@@ -28,10 +28,15 @@ struct ListScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             searchBar
-            if !store.items.isEmpty { filters }
+            if !store.items.isEmpty {
+                tabs
+                filters
+            }
             Divider1()
             if store.items.isEmpty {
                 EmptyStateView()
+            } else if c.tab == .favorites && c.query.isEmpty && c.filter == .all && c.visibleItems.isEmpty {
+                noFavorites
             } else if c.visibleItems.isEmpty {
                 Text("No matches").font(.system(size: 13)).foregroundStyle(Theme.textTertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -66,14 +71,56 @@ struct ListScreen: View {
         .onChange(of: c.openCount) { searchFocused = true }
     }
 
+    /// History and Favorites, switched with a click or the tab key.
+    private var tabs: some View {
+        let favorites = store.items.filter(\.favorite).count
+        return HStack(spacing: 18) {
+            tabButton("History", count: nil, tab: .history)
+            tabButton("Favorites", count: favorites, tab: .favorites)
+            Spacer()
+            Text("tab").font(Theme.label(10)).foregroundStyle(Theme.textTertiary)
+                .padding(.horizontal, 5).padding(.vertical, 1)
+                .background(Theme.selected, in: RoundedRectangle(cornerRadius: 4))
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 10)
+    }
+
+    private func tabButton(_ title: String, count: Int?, tab: Controller.Tab) -> some View {
+        let on = c.tab == tab
+        return Button { c.tab = tab } label: {
+            VStack(spacing: 5) {
+                HStack(spacing: 5) {
+                    if tab == .favorites { Image(systemName: on ? "star.fill" : "star").font(.system(size: 10)) }
+                    Text(title).font(.system(size: 13, weight: on ? .semibold : .medium))
+                    if let count, count > 0 { Text("\(count)").font(Theme.label(11)).opacity(0.7) }
+                }
+                .foregroundStyle(on ? Theme.textPrimary : Theme.textTertiary)
+                Capsule().fill(on ? Theme.accent : .clear).frame(height: 2)
+            }
+            .fixedSize()
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var noFavorites: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "star").font(.system(size: 28, weight: .light)).foregroundStyle(Theme.textTertiary)
+            Text("No favorites yet").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.textPrimary)
+            Text("Hover over anything you copied and click ☆, or select it and press ⌘D. Favorites are kept forever.")
+                .font(.system(size: 12)).foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center).frame(width: 260)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private var filters: some View {
         let matching = History.filtered(store.items, filter: .all, query: c.query)
         return HStack(spacing: 6) {
             ForEach(ClipFilter.allCases) { f in
                 let count = c.query.isEmpty ? nil : matching.filter { f.matches($0) }.count
-                // Favorites only shows once there is one; the other chips hide when a search finds none.
-                let hasFavorites = store.items.contains(where: \.pinned)
-                if f == .all || (f == .favorites ? hasFavorites && count != 0 : count != 0) {
+                if f == .all || count != 0 {
                     Chip(title: f.title, count: count, selected: c.filter == f) { c.filter = f }
                 }
             }
@@ -90,7 +137,7 @@ struct ListScreen: View {
                 HStack {
                     SectionLabel(title: section.title)
                     Spacer()
-                    if section.id == "pinned" { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.accent) }
+                    if section.id == "pinned" { Image(systemName: "pin.fill").font(.system(size: 10)).foregroundStyle(Theme.accent) }
                 }
                 .padding(.horizontal, 10)
                 .padding(.top, 10)
