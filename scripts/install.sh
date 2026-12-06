@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 scripts/build-app.sh
-pkill -x ClipboardManager || true
+pkill -x ClipboardManager && sleep 1 || true
 rm -rf "/Applications/Clipboard Manager.app"
 cp -R "build/Clipboard Manager.app" /Applications/
 open "/Applications/Clipboard Manager.app"

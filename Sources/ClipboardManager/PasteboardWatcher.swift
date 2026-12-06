@@ -38,6 +38,7 @@ final class PasteboardWatcher {
         if let item = capture(types: types, sourceID: app?.bundleIdentifier, sourceName: app?.localizedName) {
             let id = store.add(item)
             if item.kind == .link { fetchPreview(id) }
+            if settings.copySound { Self.copySound?.play() }
         }
     }
 
@@ -103,6 +104,13 @@ final class PasteboardWatcher {
             }
         }
     }
+
+    /// A quiet tick when something new is saved.
+    private static let copySound: NSSound? = {
+        let sound = NSSound(named: "Tink")
+        sound?.volume = 0.2
+        return sound
+    }()
 
     static let gifType = NSPasteboard.PasteboardType("com.compuserve.gif")
 

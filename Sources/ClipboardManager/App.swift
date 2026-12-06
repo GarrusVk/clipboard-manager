@@ -132,8 +132,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.highlight(true)
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, self.panel.isKeyWindow else { return event }
-            return self.controller.handleKey(event) ? nil : event
+            if self.controller.handleKey(event) { return nil }
+            return self.routeUnhandledKey(event)
         }
+    }
+
+    /// Keys the panel doesn't use would make macOS play its alert sound. Send editing shortcuts
+    /// to the search field (a menu bar app has no Edit menu to do it), give typing to the
+    /// search field, and swallow the rest.
+    private func routeUnhandledKey(_ event: NSEvent) -> NSEvent? {
+        let editing = panel.firstResponder is NSTextView
+        if event.modifierFlags.contains(.command) {
+            let actions: [String: Selector] = [
+                "a": #selector(NSText.selectAll(_:)), "c": #selector(NSText.copy(_:)),
+                "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)),
+                "z": Selector(("undo:")),
+            ]
+            if editing, let key = event.charactersIgnoringModifiers?.lowercased(), let action = actions[key] {
+                NSApp.sendAction(action, to: nil, from: self)
+            }
+            return nil
+        }
+        return editing ? event : nil
     }
 
     private func hidePanel() {

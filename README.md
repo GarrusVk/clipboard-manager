@@ -14,6 +14,7 @@ Press a shortcut, find something you copied earlier this week, and paste it agai
 - Search across everything you copied
 - Delete single items with undo, or hold to clear all history
 - Never saves passwords copied from password managers
+- A soft sound when something is copied (can be turned off)
 - Light and dark mode
 
 ## Build and run

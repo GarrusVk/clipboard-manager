@@ -95,6 +95,8 @@ struct SettingsScreen: View {
                         .toggleStyle(PillToggleStyle())
                 }
                 line
+                toggleRow("Sound when copying", $settings.copySound)
+                line
                 row("Show link titles and icons", subtitle: "Loads each copied link once") {
                     Toggle("", isOn: $settings.fetchLinkPreviews).toggleStyle(PillToggleStyle())
                 }
