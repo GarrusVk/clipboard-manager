@@ -19,19 +19,48 @@ Press a shortcut, find something you copied earlier this week, and paste it agai
 - A soft sound when something is copied (can be turned off)
 - Light and dark mode
 
-## Build and run
+## Install
 
-Needs macOS 14 or later and the Swift toolchain (Xcode or the Command Line Tools).
+You need a Mac on macOS 14 (Sonoma) or later. There is no download yet, so you build the app from this source code. It takes about a minute.
 
-```bash
-./scripts/install.sh
-```
+1. **Install the Swift tools.** If you don't have Xcode, open Terminal and run:
 
-This builds the app, copies it to /Applications and starts it. To build without installing, run `./scripts/build-app.sh`; the app is written to `build/`.
+   ```bash
+   xcode-select --install
+   ```
 
-The clipboard icon appears in the menu bar. Open the history with ⇧⌘V.
+   Click Install in the window that appears and wait for it to finish. If you already have Xcode, skip this step.
 
-To paste straight into the app you were using when you press ⏎, allow Clipboard Manager in System Settings › Privacy & Security › Accessibility. Without it, ⏎ copies the item and you press ⌘V yourself. The app is signed locally, so after each rebuild macOS may ask for this permission again.
+2. **Get the code.** In Terminal:
+
+   ```bash
+   git clone https://github.com/pyrodinger/clipboard-manager.git
+   cd clipboard-manager
+   ```
+
+   No git? Click **Code › Download ZIP** on GitHub, unzip it, then `cd` into the folder in Terminal.
+
+3. **Build and install.**
+
+   ```bash
+   ./scripts/install.sh
+   ```
+
+   This builds the app, copies it to Applications and opens it. A clipboard icon appears in the menu bar.
+
+4. **Try it.** Copy a few things, then press ⇧⌘V to open the history.
+
+5. **Allow pasting (optional but recommended).** To paste with ⏎ straight into the app you were using, open System Settings › Privacy & Security › Accessibility and turn on Clipboard Manager. Without it, ⏎ copies the item and you press ⌘V yourself.
+
+   The app is signed only on your Mac, so macOS may ask for this permission again after you update or rebuild. If pasting stops working, turn Clipboard Manager off and on again in that list.
+
+**Start at login:** System Settings › General › Login Items › click + and pick Clipboard Manager.
+
+**Update:** run `git pull` in the folder, then `./scripts/install.sh` again. Your history is kept.
+
+**Uninstall:** run `pkill -x ClipboardManager` in Terminal to quit it, then delete Clipboard Manager from Applications. To remove your history too, delete `~/Library/Application Support/Clipboard Manager`.
+
+To build without installing, run `./scripts/build-app.sh`; the app is written to `build/`.
 
 ## Keyboard
 
