@@ -65,3 +65,7 @@ History is stored in `~/Library/Application Support/Clipboard Manager`. Set `CLI
 ## Status
 
 Early version.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
